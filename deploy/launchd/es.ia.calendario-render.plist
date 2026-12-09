@@ -7,6 +7,12 @@
   copia a ~/Library/LaunchAgents/. La base que lee y escribe es un clon propio de ia-es-kb
   (CALENDARIO_KB_DIR, por defecto ~/.cache/carrusel/kb-calendario), nunca la bóveda de
   Obsidian: este agente hace git pull cada hora (R49). Para otra ruta, ponla en .env.
+
+  `caffeinate -i` impide que el Mac se duerma por inactividad mientras dura la corrida: un
+  reel tarda minutos, y si el Mac se dormía a la mitad, Chromium y ffmpeg fallaban por
+  timeout (`page.screenshot: Timeout 30000ms`, `spawnSync ffmpeg ETIMEDOUT`) y la pieza
+  llegaba a su hora sin render (semanas 2026-11-23 y 2026-11-30). No despierta al Mac:
+  para eso, `sudo pmset repeat wakeorpoweron MTWRFSU 05:30:00` (ver README).
 -->
 <plist version="1.0">
 <dict>
@@ -18,7 +24,7 @@
   <array>
     <string>/bin/zsh</string>
     <string>-lc</string>
-    <string>mkdir -p output/calendario &amp;&amp; npm run calendario:render &gt;&gt; output/calendario/render.log 2&gt;&amp;1</string>
+    <string>mkdir -p output/calendario &amp;&amp; /usr/bin/caffeinate -i npm run calendario:render &gt;&gt; output/calendario/render.log 2&gt;&amp;1</string>
   </array>
   <key>EnvironmentVariables</key>
   <dict>

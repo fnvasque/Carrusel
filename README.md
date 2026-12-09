@@ -515,6 +515,11 @@ En la terminal, el espejo de `/metricas`: `npm run insights` (también `-- --des
   se publica tarde**. Para evitarlo, el bot avisa «prende el Mac» el domingo a las 18:00 (hora de Chile)
   si hay piezas sin render, y otra vez 12 h antes de la primera pieza que siga sin render. Al volver a encender el Mac, launchd corre el render solo, pero las piezas cuya
   hora ya pasó no se recuperan. Para no llegar a eso, prende el Mac entre el domingo y el lunes.
+  launchd **no corre mientras el Mac duerme**: el plan llega el domingo ~06:15 y el reel del lunes
+  sale a las 09:00, así que el Mac tiene que estar despierto (y enchufado) en esa ventana. El
+  agente corre envuelto en `caffeinate -i` para que el Mac no se duerma a mitad de un render (antes
+  eso daba `Timeout 30000ms` de Chromium y `spawnSync ffmpeg ETIMEDOUT`). Para que despierte solo
+  cada mañana, una vez y con tu clave: `sudo pmset repeat wakeorpoweron MTWRFSU 05:30:00`.
 - **Pieza que falla**: si no pasa la puerta (QA, score menor a 75, borrador inválido) queda `fallido`
   con el motivo y se deja el hueco vacío. Si falla el entorno del Mac (Chromium, ffmpeg, disco, red,
   `rsync`), **no** se marca fallida: avisa por Telegram y la pieza sigue `planificado`, así la corrida
