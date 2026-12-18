@@ -169,7 +169,7 @@ await checkAsync("generarEpisodio produce un reel con la voz de los archivos", a
     // Un tono de 2 s por escena narrada, como si fuera la voz clonada.
     const tono = join(d, "tono.mp3");
     ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", tono]);
-    for (const p of vozPendiente(d, 1)) registrarVoz(d, 1, p.escena, tono);
+    for (const p of vozPendiente(d, 1)) registrarVoz(d, 1, p.escena, p.hash, tono);
     if (vozPendiente(d, 1).length) throw new Error("quedaron audios pendientes");
 
     const r = await generarEpisodio(d, 1);

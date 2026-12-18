@@ -31,8 +31,8 @@ const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta 
   aprobar  <proyecto>                                    marca caso/historia.md como aprobada
   aprobar-temporada <proyecto>                           revisa y aprueba caso/temporada.json
   generar  <proyecto> [--solo-pdf]                       genera caso.pdf, carrusel y reel
-  voz-pendiente <proyecto> <n>                           JSON con las escenas del episodio n sin audio al día
-  voz      <proyecto> <n> <escena> <mp3>                 registra el audio de una escena en caso/voz/
+  voz-pendiente <proyecto> <n>                           JSON con las escenas del episodio n sin audio al día (con su hash)
+  voz      <proyecto> <n> <escena> <hash> <mp3>          registra el audio de una escena en caso/voz/ (hash de voz-pendiente)
   generar-episodio <proyecto> <n>                        genera caso/salida/ep-NN/reel.mp4 con la voz de caso/voz/
 
 --sesiones-de: carpeta cuyas conversaciones se leen, si no es el mismo proyecto
@@ -224,10 +224,12 @@ async function main(argv: string[]): Promise<void> {
     case "voz": {
       const n = entero(pos[1], "el número de episodio");
       const escena = entero(pos[2], "el número de escena");
-      if (!pos[3]) throw new ErrorUso("voz necesita <n> <escena> <mp3>.");
-      const mp3 = resolve(proyecto, pos[3]);
+      const hash = pos[3];
+      if (!hash || !pos[4]) throw new ErrorUso("voz necesita <n> <escena> <hash> <mp3> (el hash lo da voz-pendiente).");
+      if (!/^[0-9a-f]{12}$/i.test(hash)) throw new ErrorUso(`El hash debe ser el de voz-pendiente: 12 caracteres hexadecimales (recibí «${hash}»).`);
+      const mp3 = resolve(proyecto, pos[4]);
       const dir = carpetaCaso(proyecto);
-      registrarVoz(dir, n, escena, mp3);
+      registrarVoz(dir, n, escena, hash, mp3);
       const quedan = vozPendiente(dir, n).length;
       console.log(`Audio del episodio ${n}, escena ${escena} registrado. Faltan ${quedan} audios de este episodio.`);
       return;

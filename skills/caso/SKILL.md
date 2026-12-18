@@ -158,17 +158,25 @@ primera temporada: `text2speech_v2` variante `elevenlabs` o `seed_audio`. Mientr
 
 3. **Voz (cuesta créditos de Higgsfield).**
    - Corre `list_voices` y busca el clon de Felipe (`voice_type: "element"`). Anota su id.
-   - Por cada episodio, corre `voz-pendiente <n>`. Devuelve un JSON con `escena`, `texto` y
-     `archivo` (ruta absoluta) de cada escena que aún no tiene audio.
+   - `voz-pendiente` y `voz` solo corren con la temporada **aprobada** tal como está: si no, se
+     detienen con un error (vuelve al paso 2).
+   - Por cada episodio, corre `voz-pendiente <n>`. Devuelve un JSON con `escena`, `texto`, `hash`
+     (12 caracteres) y `archivo` (ruta absoluta) de cada escena que aún no tiene audio.
    - Por cada escena pendiente, corre `estimate_audio_cost` con su texto.
    - **Muéstrale a Felipe el total estimado de toda la temporada y espera su OK.** No llames a
      `generate_audio` antes de ese OK.
    - Con el OK, por cada escena: `generate_audio` con el modelo que Felipe eligió (ver arriba),
      `voice_type: "element"` y el id del clon. Descarga el audio con `curl` a la carpeta
-     temporal (el scratchpad) y regístralo con `voz <n> <escena> "<mp3>"`.
+     temporal (el scratchpad) y regístralo con `voz <n> <escena> <hash> "<mp3>"`, con el `hash`
+     que dio `voz-pendiente` para **ese mismo texto** (el que le pasaste a `generate_audio`). Si
+     `voz` dice que el audio no es del texto actual, el guion cambió después de pedir la voz: ese
+     audio no sirve; vuelve a correr `voz-pendiente`.
    - Si Higgsfield falla o no quedan créditos: **detente y avísale a Felipe.** **Nunca** uses
      Kokoro ni otra voz como respaldo: una voz distinta rompe la serie.
    - Si cambia el texto de una escena, su audio queda viejo: `voz-pendiente` la vuelve a listar.
+     Regenerar el audio de una escena nueva o cambiada **vuelve a costar**: corre de nuevo
+     `estimate_audio_cost`, muéstrale a Felipe el costo y **espera su OK** antes de
+     `generate_audio`. El OK anterior no cubre audios nuevos.
 
 4. **Generar los episodios.** Corre `generar-episodio <n>` por cada episodio. Sale en
    `caso/salida/ep-NN/reel.mp4`. Si la puerta da motivos, corrígelos y repite. Muéstrale a
@@ -205,6 +213,6 @@ primera temporada: `text2speech_v2` variante `elevenlabs` o `seed_audio`. Mientr
 | `aprobar <proyecto>` | Aprueba `caso/historia.md` (solo tras el «apruebo» o «aprobada» de Felipe) |
 | `generar <proyecto> [--solo-pdf]` | Genera `caso/caso.pdf`, el carrusel y el reel en `caso/salida/` |
 | `aprobar-temporada <proyecto>` | Revisa y aprueba `caso/temporada.json` y los guiones de `episodios/` (solo tras el «apruebo» o «aprobada» de Felipe) |
-| `voz-pendiente <proyecto> <n>` | JSON con las escenas del episodio `n` sin audio al día: `escena`, `texto` y `archivo` |
-| `voz <proyecto> <n> <escena> <mp3>` | Registra el audio de una escena en `caso/voz/` |
+| `voz-pendiente <proyecto> <n>` | JSON con las escenas del episodio `n` sin audio al día: `escena`, `texto`, `hash` y `archivo` (exige la temporada aprobada) |
+| `voz <proyecto> <n> <escena> <hash> <mp3>` | Registra el audio de una escena en `caso/voz/`; `hash` es el de `voz-pendiente` para el texto con que se generó el audio (exige la temporada aprobada) |
 | `generar-episodio <proyecto> <n>` | Genera `caso/salida/ep-NN/reel.mp4` con la voz de `caso/voz/` |

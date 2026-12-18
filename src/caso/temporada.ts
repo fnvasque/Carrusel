@@ -8,8 +8,10 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { z } from "zod";
 import { guardarHashAprobado, hashGuardado, hashHistoria } from "./aprobacion.ts";
+import { borradorASpec } from "../calendario/draft.ts";
+import { textosNarracion } from "../reel/voz.ts";
 import { hallazgosSensibles } from "./filtro.ts";
-import { motivosDeBorrador } from "./generar.ts";
+import { leerBorrador, motivosDeBorrador } from "./generar.ts";
 
 export const MOMENTOS = ["problema-y-resultado", "primer-intento", "lo-que-se-rompio", "el-giro", "lo-que-quedo"] as const;
 
@@ -34,6 +36,9 @@ const APROBADO = "aprobado-temporada.json";
 const AVISO_VOZ = "voz generada con IA";
 
 /** Fechas y días de la semana: el video nunca los lleva (la fecha va solo en el caption). */
+/** El cierre de la serie reemplaza «PARTIR» en toda la cuenta: ningún texto de un episodio lo pide. */
+const PARTIR = /\bPARTIR\b/;
+
 const FECHA = /\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b\d{4}-\d{2}-\d{2}\b/i;
 
 /** `reason` exacto del Cta que cierra el episodio `n` de `total`. */
@@ -65,7 +70,8 @@ export function borradorDentro(dirCaso: string, nombre: string): string | null {
  * Motivos para no aprobar ni generar la temporada (vacío = está bien): forma, 4 a 6
  * episodios, `n` de 1 a N, arco en el orden de MOMENTOS, aviso de voz en cada caption,
  * y por episodio: su borrador existe, pasa `motivosDeBorrador`, cierra con el Cta que
- * le toca y no tiene fechas ni días en el video.
+ * le toca, tiene al menos una escena narrada, no tiene fechas ni días en el video y no
+ * dice «PARTIR» (ni en el video ni en su gancho o caption).
  */
 export function motivosTemporada(dirCaso: string, texto: string): string[] {
   let crudo: unknown;
@@ -111,6 +117,9 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
   }
 
   for (const e of t.episodios) {
+    if ([e.gancho, e.caption].some((x) => PARTIR.test(x))) {
+      motivos.push(`El episodio ${e.n} dice «PARTIR» en su gancho o caption: la serie cierra con «Sigue la serie», no con PARTIR.`);
+    }
     if (!e.caption.includes(AVISO_VOZ)) motivos.push(`El caption del episodio ${e.n} debe decir «${AVISO_VOZ}».`);
   }
 
@@ -137,6 +146,18 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
     if (conFecha !== undefined) {
       motivos.push(`${e.borrador}: el video no lleva fecha ni día de la semana («${conFecha.slice(0, 60)}»); la fecha va solo en el caption.`);
     }
+    if (textoVideo.some((x) => PARTIR.test(x))) {
+      motivos.push(`${e.borrador}: el video dice «PARTIR»; la serie cierra con «Sigue la serie», no con PARTIR.`);
+    }
+    // Sin una escena narrada saldría un reel mudo (la voz clonada es el episodio).
+    let narradas: number | null = null;
+    try {
+      const { borrador } = leerBorrador(dirCaso, b);
+      narradas = textosNarracion(borradorASpec(borrador, { format: "reel" })).filter((x) => x !== undefined).length;
+    } catch {
+      // Borrador inválido: motivosDeBorrador ya lo dijo.
+    }
+    if (narradas === 0) motivos.push(`${e.borrador}: ninguna escena tiene narración; el episodio va narrado con la voz clonada.`);
     const cierre = cierreEpisodio(e.n, total);
     const slides = (b as { slides?: unknown } | null)?.slides;
     const tieneCierre = Array.isArray(slides) && slides.some((s) => {

@@ -77,6 +77,21 @@ export function exigirDirRender(cwd: string, renderDir: string | undefined, cual
 
 const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/;
 
+/** Reel de un episodio de /caso: `…/caso/salida/ep-NN/reel.mp4`. */
+const EPISODIO_CASO = /[\/\\]caso[\/\\]salida[\/\\]ep-\d{2}[\/\\]reel\.mp4$/;
+const AVISO_VOZ = "voz generada con IA";
+
+/**
+ * Un episodio de una serie de /caso va narrado con la voz clonada: su caption debe decir
+ * literalmente «voz generada con IA» (el de temporada.json lo trae). Vacío = está bien.
+ */
+export function problemasEpisodio(video: string, caption: string): string[] {
+  if (!EPISODIO_CASO.test(resolve(video))) return [];
+  return caption.includes(AVISO_VOZ)
+    ? []
+    : [`el video es un episodio de /caso (voz clonada): el caption debe decir «${AVISO_VOZ}»; usa el caption del episodio en temporada.json`];
+}
+
 /** Plan de una semana sin planificador: solo existe para alojar las piezas programadas a mano. */
 export function planVacio(semana: string): Plan {
   return PlanSchema.parse({
@@ -105,6 +120,9 @@ export async function programar(
 ): Promise<ResultadoProgramar> {
   // El candado cubre pull, escritura y commit (el render horario comparte el clon). Se suelta
   // ANTES del render: `calendario:render` toma el mismo candado y saldría en silencio.
+  // Antes de todo (candado, pull, escrituras): un episodio sin el aviso de voz no sigue.
+  const deEpisodio = problemasEpisodio(o.video, o.caption);
+  if (deEpisodio.length) throw new Error(deEpisodio.join("; "));
   let soltar: (() => Promise<void>) | undefined;
   if (!o.dryRun) {
     soltar = await d.candado();
@@ -260,7 +278,9 @@ async function programarBloqueado(
     if (!quedo.length) throw new Error(`${causa}. No quedó nada programado; puedes reintentar.`);
     throw new Error(
       `${causa}. No pude deshacer todo; quedó: ${quedo.join("; ")}. Para limpiar, en ${d.kbCalendario}: ` +
-        `git reset --keep @{u} (si hay un commit local «${msg}» ahead), git checkout -- _calendario/${semana}/plan.json, ` +
+        `git reset --keep @{u} (si hay un commit local «${msg}» ahead), ` +
+        // Un plan creado en esta corrida no está en git: no hay versión a la que volver, se borra.
+        (planCreado ? `rm _calendario/${semana}/plan.json, ` : `git checkout -- _calendario/${semana}/plan.json, `) +
         `rm _calendario/${semana}/${pieza.borrador}; y borra ${carpeta}.`,
     );
   }

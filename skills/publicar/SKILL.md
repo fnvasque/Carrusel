@@ -62,6 +62,10 @@ Subcomandos (todos imprimen JSON en stdout; los errores salen por stderr con `�
      jerga sin explicar. Firma como **@ia.punto.es** con «Sigue la serie: proyectos reales con IA»; **nunca con el
      nombre de Felipe**. Termina con los `hashtagsBase` que devolvió `revisar`.
    - Límites: máximo **2200 caracteres** y **30 hashtags**.
+   - **Episodio de una temporada de `/caso`** (el video es `caso/salida/ep-NN/reel.mp4`): **no
+     escribas un caption nuevo.** Usa el `caption` de ese episodio en `caso/temporada.json` tal
+     cual; lo único que puedes ajustar es la fecha del episodio siguiente. Ese caption trae
+     «voz generada con IA», y `programar` rechaza un episodio cuyo caption no lo diga.
    - Guarda el caption en un archivo del scratchpad (con Write, no con heredoc) y pásalo a
      `--caption-file`, siempre con **ruta absoluta**: el comando resuelve las rutas relativas contra
      `Carrusel-render`, no contra tu proyecto.

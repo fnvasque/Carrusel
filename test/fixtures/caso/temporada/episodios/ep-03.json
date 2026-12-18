@@ -6,7 +6,8 @@
       "template": "Hook",
       "props": {
         "title": "Aquí se rompió todo"
-      }
+      },
+      "narracion": "Aquí se rompió todo."
     },
     {
       "template": "Step",

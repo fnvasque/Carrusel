@@ -6,7 +6,8 @@
       "template": "Hook",
       "props": {
         "title": "Esto es lo que quedó funcionando"
-      }
+      },
+      "narracion": "Esto es lo que quedó funcionando."
     },
     {
       "template": "Step",

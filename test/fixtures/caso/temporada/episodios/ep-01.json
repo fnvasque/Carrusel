@@ -6,7 +6,8 @@
       "template": "Hook",
       "props": {
         "title": "Armé mi reporte semanal en una tarde"
-      }
+      },
+      "narracion": "Armé mi reporte semanal en una tarde."
     },
     {
       "template": "Step",

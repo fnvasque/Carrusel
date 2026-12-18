@@ -6,7 +6,8 @@
       "template": "Hook",
       "props": {
         "title": "Mi primer intento salió a medias"
-      }
+      },
+      "narracion": "Mi primer intento salió a medias."
     },
     {
       "template": "Step",

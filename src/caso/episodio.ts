@@ -4,8 +4,11 @@
  * `caso/voz/ep-NN-sKK.mp3`, con un `ep-NN-sKK.json` al lado que guarda el texto que dice
  * (`{ "texto": <narración limpia> }`). Si la narración del guion cambia, el audio queda
  * desactualizado y la puerta pide regenerarlo. Sin respaldo con Kokoro: si falta un audio,
- * el episodio no se genera.
+ * el episodio no se genera. Pedir y registrar voz exige la temporada aprobada (es lo que
+ * autoriza el gasto en Higgsfield), y registrar exige el hash del texto con que se generó el
+ * audio (`voz-pendiente` lo da): si el guion cambió entre medio, se rechaza.
  */
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { borradorASpec } from "../calendario/draft.ts";
@@ -81,36 +84,72 @@ function textoGuardado(dirCaso: string, n: number, escena: number): string | nul
   }
 }
 
+/** Hash corto (12 hex) de una narración limpia: liga el audio generado al texto que dice. */
+export function hashNarracion(texto: string): string {
+  return createHash("sha256").update(texto, "utf8").digest("hex").slice(0, 12);
+}
+
+export interface VozPendiente {
+  escena: number;
+  texto: string;
+  /** `hashNarracion(texto)`: se pasa tal cual a `registrarVoz` / `voz`. */
+  hash: string;
+  archivo: string;
+}
+
+/** Lanza si la temporada no está aprobada tal como está ahora (puerta del gasto en voz). */
+function exigirTemporadaAprobada(dirCaso: string): void {
+  const estado = estadoTemporada(dirCaso);
+  if (estado === "aprobada") return;
+  throw new Error(
+    estado === "cambio"
+      ? "La temporada cambió después de aprobarla (temporada.json o un guion): revísala y corre aprobar-temporada antes de generar voz."
+      : "La temporada no está aprobada: corre aprobar-temporada antes de generar voz.",
+  );
+}
+
 /** Pendientes del episodio `n` sobre el guion `texto` ya leído. */
-function pendientesDe(dirCaso: string, n: number, texto: string): { escena: number; texto: string; archivo: string }[] {
+function pendientesDe(dirCaso: string, n: number, texto: string): VozPendiente[] {
   return narracionesDe(dirCaso, texto).flatMap((t, i) => {
     if (t === undefined) return [];
     const escena = i + 1;
     const alDia = vozDentro(dirCaso, rutaVoz(n, escena)) !== null && textoGuardado(dirCaso, n, escena) === t;
-    return alDia ? [] : [{ escena, texto: t, archivo: join(resolve(dirCaso), rutaVoz(n, escena)) }];
+    return alDia ? [] : [{ escena, texto: t, hash: hashNarracion(t), archivo: join(resolve(dirCaso), rutaVoz(n, escena)) }];
   });
 }
 
 /**
  * Escenas narradas del episodio `n` sin audio o con audio desactualizado (el `.json` junto al
  * mp3 no trae exactamente la narración limpia actual). `archivo` es la ruta absoluta donde va
- * el mp3; `escena` es 1-based. Lanza si el episodio no existe o su guion no se puede leer.
+ * el mp3; `escena` es 1-based; `hash` liga el audio a `texto` al registrarlo. Lanza si la
+ * temporada no está aprobada, si el episodio no existe o si su guion no se puede leer.
  */
-export function vozPendiente(dirCaso: string, n: number): { escena: number; texto: string; archivo: string }[] {
+export function vozPendiente(dirCaso: string, n: number): VozPendiente[] {
   validarNumero(n, "El episodio");
+  exigirTemporadaAprobada(dirCaso);
   return pendientesDe(dirCaso, n, readFileSync(archivoEpisodio(dirCaso, n), "utf8"));
 }
 
 /**
  * Copia `mp3` a `rutaVoz(n, escena)` y escribe al lado su `.json` con la narración actual de
- * la escena. Rechaza si la escena no tiene narración, si `voz` (o el archivo de destino) es un
- * enlace simbólico que sale de la carpeta del caso, o si el destino queda fuera de `voz/`.
+ * la escena. `hash` es el que dio `vozPendiente` para el texto con que se generó el audio:
+ * si no calza con la narración actual (el guion cambió), rechaza. Rechaza también si la
+ * temporada no está aprobada, si la escena no tiene narración, si `voz` (o el archivo de
+ * destino) es un enlace simbólico que sale de la carpeta del caso, o si el destino queda
+ * fuera de `voz/`.
  */
-export function registrarVoz(dirCaso: string, n: number, escena: number, mp3: string): void {
+export function registrarVoz(dirCaso: string, n: number, escena: number, hash: string, mp3: string): void {
   const relMp3 = rutaVoz(n, escena);
+  exigirTemporadaAprobada(dirCaso);
   const textos = narracionesDe(dirCaso, readFileSync(archivoEpisodio(dirCaso, n), "utf8"));
   const texto = textos[escena - 1];
   if (texto === undefined) throw new Error(`La escena ${escena} del episodio ${n} no tiene narración (tiene ${textos.length} escenas).`);
+  if (hash.trim().toLowerCase() !== hashNarracion(texto)) {
+    throw new Error(
+      `El audio no es del texto actual de la escena ${escena} del episodio ${n} (hash ${hash}, el guion pide ${hashNarracion(texto)}): ` +
+        "corre voz-pendiente y genera el audio con el texto que da.",
+    );
+  }
   const origen = resolve(mp3);
   if (!existsSync(origen)) throw new Error(`No existe el audio ${origen}`);
 

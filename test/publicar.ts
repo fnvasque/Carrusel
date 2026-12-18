@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { commitYVerificar, deshacerCommit, exigirDirRender, planVacio, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
+import { commitYVerificar, deshacerCommit, exigirDirRender, planVacio, problemasEpisodio, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
 import { leerManifiesto } from "../src/calendario/render.ts";
 import { piezasCercanas, proximoHueco, resolverCuando, semanaDe } from "../src/publicar/hueco.ts";
 import type { Pieza, Plan } from "../src/calendario/plan.ts";
@@ -558,6 +558,50 @@ await checkAsync("programar: commit falla sin crear nada («nada») → se desin
 await checkAsync("programar: «No pude deshacer» advierte que el render horario la subirá (M4)", async () => {
   const e = entorno({ commit: async () => { throw new Error("push roto"); }, deshacer: async () => { throw new Error("ajenos"); } });
   await rechaza(programar({ video: e.video, ...ARGS }, e.deps), "Si no haces nada, el render horario la subirá y se publicará");
+});
+
+await checkAsync("programar: episodio de /caso sin «voz generada con IA» en el caption falla antes de escribir nada", async () => {
+  const e = entorno();
+  const ep = join(e.outRoot, "..", "proyecto", "caso", "salida", "ep-02", "reel.mp4");
+  mkdirSync(join(ep, ".."), { recursive: true });
+  writeFileSync(ep, "video de mentira");
+  const planAntes = readFileSync(join(e.kb, "_calendario", "2026-11-02", "plan.json"), "utf8");
+  await rechaza(programar({ video: ep, ...ARGS }, e.deps), "voz generada con IA");
+  igual(e.orden, []);
+  igual(e.eventos, []);
+  igual(readdirSync(e.outRoot), []);
+  igual(readFileSync(join(e.kb, "_calendario", "2026-11-02", "plan.json"), "utf8"), planAntes);
+  // También en simulacro.
+  await rechaza(programar({ video: ep, ...ARGS, dryRun: true }, e.deps), "voz generada con IA");
+  // Con el aviso, el mismo episodio se programa.
+  const r = await programar({ video: ep, ...ARGS, caption: "Episodio 2 de la serie. Esta pieza usa voz generada con IA." }, e.deps);
+  igual(r.programada, true);
+});
+
+check("problemasEpisodio: solo los reels caso/salida/ep-NN/reel.mp4 exigen el aviso de voz", () => {
+  igual(problemasEpisodio("/p/caso/salida/ep-01/reel.mp4", "Hola").length, 1);
+  igual(problemasEpisodio("/p/caso/salida/ep-01/reel.mp4", "Usa voz generada con IA."), []);
+  igual(problemasEpisodio("/p/caso/salida/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/otro/salida/ep-01/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/caso/salida/ep-1/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/video.mp4", "Hola"), []);
+});
+
+await checkAsync("programar: «No pude deshacer todo» con plan creado en esta corrida pide rm, no git checkout", async () => {
+  // Semana sin plan (el plan lo crea esta corrida) y el índice de git no se puede limpiar.
+  const e = entorno({ semanas: [], commit: async () => { throw new Error("git commit falló"); }, deshacer: async () => "nada" });
+  e.deps.desindexar = async () => { throw new Error("index.lock"); };
+  let msg = "";
+  try { await programar({ video: e.video, ...ARGS }, e.deps); } catch (x) { msg = (x as Error).message; }
+  if (!msg.includes("No pude deshacer todo")) throw new Error(`otro error: ${msg}`);
+  if (!msg.includes("rm _calendario/2026-11-02/plan.json")) throw new Error(`sin rm del plan: ${msg}`);
+  if (msg.includes("git checkout --")) throw new Error(`pide git checkout de un plan que no está en git: ${msg}`);
+  // Con plan previo sigue siendo git checkout.
+  const p = entorno({ commit: async () => { throw new Error("git commit falló"); }, deshacer: async () => "nada" });
+  p.deps.desindexar = async () => { throw new Error("index.lock"); };
+  msg = "";
+  try { await programar({ video: p.video, ...ARGS }, p.deps); } catch (x) { msg = (x as Error).message; }
+  if (!msg.includes("git checkout -- _calendario/2026-11-02/plan.json")) throw new Error(`sin git checkout: ${msg}`);
 });
 
 check("problemasCaption: vacío o con el nombre de Felipe da error (M5)", () => {
