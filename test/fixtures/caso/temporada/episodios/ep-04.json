@@ -1,0 +1,28 @@
+{
+  "name": "Reporte con IA, episodio 4",
+  "pillar": "trabajo",
+  "slides": [
+    {
+      "template": "Hook",
+      "props": {
+        "title": "Esto es lo que quedó funcionando"
+      }
+    },
+    {
+      "template": "Step",
+      "props": {
+        "step": 1,
+        "heading": "Pide la tabla primero",
+        "body": "Así revisas los datos antes del gráfico."
+      }
+    },
+    {
+      "template": "Cta",
+      "props": {
+        "title": "Guárdalo para tu próximo reporte",
+        "reason": "Sigue la serie: próxima temporada",
+        "handle": "@ia.punto.es"
+      }
+    }
+  ]
+}

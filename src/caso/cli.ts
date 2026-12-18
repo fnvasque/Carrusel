@@ -15,6 +15,7 @@ import { taparSensible, type Tapado } from "./filtro.ts";
 import { armarMusica, copiarImagen, generarCaso, parsearTramos, recortarClip } from "./generar.ts";
 import { numerosCaso } from "./numeros.ts";
 import { lineaCarpetas, listarSesiones, type SesionResumen } from "./sesiones.ts";
+import { aprobarTemporada, estadoTemporada, motivosTemporada } from "./temporada.ts";
 import { trozarSesion } from "./trozos.ts";
 
 const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta absoluta)
@@ -27,6 +28,7 @@ const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta 
   clip     <proyecto> <video> <desde> <hasta> <nombre> [--con-sonido] [--ancho]  recorta un clip a caso/clips/
   musica   <proyecto> <audio> <nombre> <desde-hasta…>    une tramos de una canción en caso/clips/<nombre>.m4a
   aprobar  <proyecto>                                    marca caso/historia.md como aprobada
+  aprobar-temporada <proyecto>                           revisa y aprueba caso/temporada.json
   generar  <proyecto> [--solo-pdf]                       genera caso.pdf, carrusel y reel
 
 --sesiones-de: carpeta cuyas conversaciones se leen, si no es el mismo proyecto
@@ -181,6 +183,16 @@ async function main(argv: string[]): Promise<void> {
       const dir = carpetaCaso(proyecto);
       const { hash } = aprobar(dir);
       console.log(`Historia aprobada (${hash.slice(0, 12)}). Estado: ${estadoAprobacion(dir)}`);
+      return;
+    }
+    case "aprobar-temporada": {
+      const dir = carpetaCaso(proyecto);
+      const archivo = join(dir, "temporada.json");
+      if (!existsSync(archivo)) throw new Error(`No hay temporada.json en ${dir}`);
+      const motivos = motivosTemporada(dir, readFileSync(archivo, "utf8"));
+      if (motivos.length) throw new Error(`La temporada no se aprueba todavía:\n${motivos.map((m) => `  - ${m}`).join("\n")}`);
+      aprobarTemporada(dir);
+      console.log(`Temporada aprobada. Estado: ${estadoTemporada(dir)}`);
       return;
     }
     case "generar": {

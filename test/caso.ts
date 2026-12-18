@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import { trozarSesion } from "../src/caso/trozos.ts";
 import { filtroAncho, filtroMusica, filtroSonidoClips, generarCaso, parsearTramos, puertaGenerar, puertaGenerarDe, tramosSonidoClips } from "../src/caso/generar.ts";
 import { carpetasDeSesiones, codificarRuta, lineaCarpetas, listarSesiones, type SesionResumen } from "../src/caso/sesiones.ts";
 import { parseBorrador } from "../src/calendario/draft.ts";
+import { aprobarTemporada, estadoTemporada, motivosTemporada } from "../src/caso/temporada.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/projects");
 const PROYECTO = "/tmp/Mi Proyecto 1";
@@ -860,6 +861,126 @@ check("filtroAncho: video completo a lo ancho bajo los títulos, con el mismo vi
   const y = Number(/overlay=0:(\d+)/.exec(f)?.[1]);
   // Bajo los títulos (que llegan a ~840 px) y sobre la franja oscura de abajo.
   if (!(y >= 860 && y + 608 <= 1600)) throw new Error(`video en y=${y}`);
+});
+
+// --- Temporada: temporada.json con episodios, arco y aprobación propia ---
+const FIX_TEMPORADA = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/temporada");
+
+/** Copia la temporada válida de 4 episodios a un dir temporal (el fixture no se muta). */
+function temporadaTemporal(): string {
+  const d = mkdtempSync(join(tmpdir(), "caso-temporada-"));
+  cpSync(FIX_TEMPORADA, d, { recursive: true });
+  return d;
+}
+const leerJson = (d: string, f: string): any => JSON.parse(readFileSync(join(d, f), "utf8"));
+const escribirJson = (d: string, f: string, v: unknown): void => writeFileSync(join(d, f), JSON.stringify(v, null, 2) + "\n");
+const motivosDe = (d: string): string[] => motivosTemporada(d, readFileSync(join(d, "temporada.json"), "utf8"));
+
+check("motivosTemporada acepta una temporada válida", () => {
+  const d = temporadaTemporal();
+  try {
+    const m = motivosDe(d);
+    if (m.length) throw new Error(m.join(" | "));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza 3 episodios", () => {
+  const d = temporadaTemporal();
+  try {
+    const t = leerJson(d, "temporada.json");
+    t.episodios = [t.episodios[0], t.episodios[1], { ...t.episodios[3], n: 3 }];
+    escribirJson(d, "temporada.json", t);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("de 4 a 6 episodios"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza un caption sin aviso de voz", () => {
+  const d = temporadaTemporal();
+  try {
+    const t = leerJson(d, "temporada.json");
+    t.episodios[2].caption = "Episodio 3 de la serie.";
+    escribirJson(d, "temporada.json", t);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("voz generada con IA"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza fechas en el video", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-02.json");
+    ep.slides[0].props.title = "Vuelve el viernes";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("ep-02.json") && x.includes("fecha"))) throw new Error(JSON.stringify(m));
+    // Otras formas de fecha también se rechazan; la fecha en el caption sí se permite (el fixture la trae).
+    for (const t of ["Nos vemos el 4 de enero", "Sale el 2027-01-04", "Hasta el SÁBADO"]) {
+      ep.slides[0].props.title = t;
+      escribirJson(d, "episodios/ep-02.json", ep);
+      if (!motivosDe(d).some((x) => x.includes("ep-02.json") && x.includes("fecha"))) throw new Error("no rechazó: " + t);
+    }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige el cierre del episodio siguiente", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[2].props.reason = "Sigue la serie";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("Sigue la serie: episodio 2"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada: arco, numeración y borradores", () => {
+  const d = temporadaTemporal();
+  try {
+    const base = leerJson(d, "temporada.json");
+    const conEpisodios = (f: (eps: any[]) => any[]) => escribirJson(d, "temporada.json", { ...base, episodios: f(structuredClone(base.episodios)) });
+    // Último momento distinto de lo-que-quedo.
+    conEpisodios((e) => { e[3].momento = "el-giro"; return e; });
+    if (!motivosDe(d).some((x) => x.includes("lo-que-quedo"))) throw new Error("último momento");
+    // Momentos fuera de orden.
+    conEpisodios((e) => { e[1].momento = "el-giro"; e[2].momento = "primer-intento"; return e; });
+    if (!motivosDe(d).some((x) => /orden/.test(x))) throw new Error("orden");
+    // Primer momento repetido.
+    conEpisodios((e) => { e[1].momento = "problema-y-resultado"; return e; });
+    if (!motivosDe(d).some((x) => x.includes("problema-y-resultado"))) throw new Error("primero repetido");
+    // n no consecutivo.
+    conEpisodios((e) => { e[2].n = 5; return e; });
+    if (!motivosDe(d).some((x) => /\bn\b/.test(x))) throw new Error("n");
+    // Borrador que no existe.
+    rmSync(join(d, "episodios/ep-03.json"));
+    escribirJson(d, "temporada.json", base);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json"))) throw new Error("falta borrador");
+    // Borrador con «Felipe»: pasa por motivosDeBorrador.
+    cpSync(join(FIX_TEMPORADA, "episodios/ep-03.json"), join(d, "episodios/ep-03.json"));
+    const ep = leerJson(d, "episodios/ep-03.json");
+    ep.slides[1].props.body = "Felipe lo armó así.";
+    escribirJson(d, "episodios/ep-03.json", ep);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json") && /Felipe/.test(x))) throw new Error("Felipe");
+    // JSON inválido o forma rara.
+    if (!motivosTemporada(d, "{nope").length) throw new Error("JSON inválido");
+    if (!motivosTemporada(d, JSON.stringify({ serie: "", episodios: [] })).length) throw new Error("forma");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("la aprobación de la temporada caduca si cambia", () => {
+  const d = temporadaTemporal();
+  try {
+    if (estadoTemporada(d) !== "sin-aprobar") throw new Error("sin-aprobar: " + estadoTemporada(d));
+    aprobarTemporada(d);
+    if (!existsSync(join(d, "aprobado-temporada.json"))) throw new Error("no escribió aprobado-temporada.json");
+    if (estadoTemporada(d) !== "aprobada") throw new Error("aprobada: " + estadoTemporada(d));
+    const t = leerJson(d, "temporada.json");
+    t.episodios[0].gancho = "Otro gancho";
+    escribirJson(d, "temporada.json", t);
+    if (estadoTemporada(d) !== "cambio") throw new Error("cambio: " + estadoTemporada(d));
+    writeFileSync(join(d, "aprobado-temporada.json"), "{corrupto");
+    if (estadoTemporada(d) !== "sin-aprobar") throw new Error("corrupto");
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
 await done();

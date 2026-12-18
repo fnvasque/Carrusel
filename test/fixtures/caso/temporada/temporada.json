@@ -1,0 +1,33 @@
+{
+  "serie": "Reporte con IA",
+  "episodios": [
+    {
+      "n": 1,
+      "momento": "problema-y-resultado",
+      "gancho": "Armé mi reporte semanal en una tarde",
+      "caption": "Episodio 1 de la serie. Nuevo episodio el próximo viernes. Esta pieza usa voz generada con IA.",
+      "borrador": "ep-01.json"
+    },
+    {
+      "n": 2,
+      "momento": "primer-intento",
+      "gancho": "Mi primer intento salió a medias",
+      "caption": "Episodio 2 de la serie. Nuevo episodio el próximo viernes. Esta pieza usa voz generada con IA.",
+      "borrador": "ep-02.json"
+    },
+    {
+      "n": 3,
+      "momento": "lo-que-se-rompio",
+      "gancho": "Aquí se rompió todo",
+      "caption": "Episodio 3 de la serie. Nuevo episodio el próximo viernes. Esta pieza usa voz generada con IA.",
+      "borrador": "ep-03.json"
+    },
+    {
+      "n": 4,
+      "momento": "lo-que-quedo",
+      "gancho": "Esto es lo que quedó funcionando",
+      "caption": "Episodio 4 de la serie. Nuevo episodio el próximo viernes. Esta pieza usa voz generada con IA.",
+      "borrador": "ep-04.json"
+    }
+  ]
+}

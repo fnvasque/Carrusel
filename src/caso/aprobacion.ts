@@ -23,20 +23,30 @@ export function aprobar(dirCaso: string): { hash: string } {
     const lista = hallazgos.map((h) => `- ${h.tipo}: ${h.original.slice(0, 3)}…`).join("\n");
     throw new Error(`La historia aún contiene datos sensibles (${resumen}); edítala y vuelve a aprobar:\n${lista}`);
   }
+  return guardarAprobacion(dirCaso, "aprobado.json", texto);
+}
+
+/** Guarda en `dirCaso/<salida>` el hash de `texto` (esquema de aprobado.json: `{ hash, fecha }`). */
+export function guardarAprobacion(dirCaso: string, salida: string, texto: string): { hash: string } {
   const hash = hashHistoria(texto);
-  writeFileSync(join(dirCaso, "aprobado.json"), JSON.stringify({ hash, fecha: new Date().toISOString() }, null, 2) + "\n");
+  writeFileSync(join(dirCaso, salida), JSON.stringify({ hash, fecha: new Date().toISOString() }, null, 2) + "\n");
   return { hash };
+}
+
+/** Hash guardado en `dirCaso/<archivo>` (null si no existe, está corrupto o no trae hash). */
+export function hashGuardado(dirCaso: string, archivo: string): string | null {
+  try {
+    const h = (JSON.parse(readFileSync(join(dirCaso, archivo), "utf8")) as { hash?: unknown }).hash;
+    return typeof h === "string" ? h : null;
+  } catch {
+    return null;
+  }
 }
 
 export function estadoAprobacion(dirCaso: string): EstadoAprobacion {
   const historia = join(dirCaso, "historia.md");
   if (!existsSync(historia)) return "sin-historia";
-  let guardado: unknown;
-  try {
-    guardado = (JSON.parse(readFileSync(join(dirCaso, "aprobado.json"), "utf8")) as { hash?: unknown }).hash;
-  } catch {
-    return "sin-aprobar";
-  }
-  if (typeof guardado !== "string") return "sin-aprobar";
+  const guardado = hashGuardado(dirCaso, "aprobado.json");
+  if (guardado === null) return "sin-aprobar";
   return guardado === hashHistoria(readFileSync(historia, "utf8")) ? "aprobada" : "editada";
 }

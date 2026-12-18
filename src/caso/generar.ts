@@ -197,7 +197,7 @@ export function puertaGenerarDe(dirCaso: string, c: ContenidosCaso): string[] {
  * textos, hookVideo, `audio`, fondos (`image` solo dentro de imagenes/, nunca `ai`) y
  * clips (dentro de clips/). Vale para borrador.json y para carrusel.json.
  */
-function motivosDeBorrador(dirCaso: string, texto: string, archivo: string): string[] {
+export function motivosDeBorrador(dirCaso: string, texto: string, archivo: string): string[] {
   const motivos: string[] = [];
   let crudo: unknown;
   try {
