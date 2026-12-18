@@ -6,7 +6,7 @@ import { conNarracion, NARRACION_MARGEN, reelTiming, segundosDeLectura, specTimi
 import { tiemposDeLectura } from "../src/calendario/qa.ts";
 import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ } from "../src/reel/capture.ts";
 import { inicioVoces, VOZ_ENTRADA } from "../src/reel/renderReel.ts";
-import { parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
+import { narrarDesdeArchivos, parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
 import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
 import { Hook, Screen, Cta } from "../src/templates/index.ts";
 import { applyBrandStyle } from "../src/render/background.ts";
@@ -211,5 +211,13 @@ check("applyBrandStyle: el fondo IA pide papel gris cálido claro, no el casi ne
   assert.equal(applyBrandStyle("escritorio", false), "escritorio");
 });
 
-await done();
+check("narrarDesdeArchivos usa el archivo y su duración", () => {
+  const r = narrarDesdeArchivos(["hola mundo", undefined], ["/x/a.mp3", "/x/b.mp3"], () => 2.5);
+  assert.deepEqual(r, [{ path: "/x/a.mp3", segundos: 2.5 }, undefined]);
+});
 
+check("narrarDesdeArchivos lanza si falta el audio de una escena narrada", () => {
+  assert.throws(() => narrarDesdeArchivos([undefined, "texto"], [undefined, undefined], () => 1), /falta el audio de la escena 2/);
+});
+
+await done();

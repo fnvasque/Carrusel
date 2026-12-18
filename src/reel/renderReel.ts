@@ -5,7 +5,7 @@ import type { CarouselSpec, Pace } from "../templates/types.ts";
 import { buildReelPage } from "./page.ts";
 import { captureReel, captureStills, assertFfmpeg, type VozEnReel } from "./capture.ts";
 import { maxSecondsError, specTiming, type Lectura, type ReelTiming } from "./timing.ts";
-import { narrarEscenas, textosNarracion, VOZ_DEFECTO, type Voz } from "./voz.ts";
+import { narrarDesdeArchivos, narrarEscenas, textosNarracion, VOZ_DEFECTO, type Voz } from "./voz.ts";
 import type { ModoRevision } from "../render/revision.ts";
 
 export interface RenderReelOptions {
@@ -38,6 +38,13 @@ export interface RenderReelOptions {
    * renderizan igual, sin voz ni subtítulo alargado).
    */
   voz?: Voz | false;
+  /**
+   * Audios ya hechos (voz clonada generada fuera del código), uno por escena en el mismo orden;
+   * `undefined` en las escenas sin narración. Si viene (y `voz` no es `false` ni `framesOnly`),
+   * se usan en lugar de sintetizar con Kokoro, que no se llama nunca. Falta de audio en una
+   * escena narrada lanza.
+   */
+  vocesArchivo?: (string | undefined)[];
   /**
    * Revisión visual del reel antes de capturar: `avisar` (por defecto, CLI) solo
    * escribe en consola; `bloquear` (calendario) lanza `ErrorVisual` sin componer el
@@ -94,7 +101,7 @@ export async function renderReelResult(spec: CarouselSpec, opts: RenderReelOptio
   // Narración: se sintetiza antes de calcular los tiempos (cada escena dura al menos su voz).
   const textos = textosNarracion(spec);
   const narrar = opts.voz !== false && !opts.framesOnly && textos.some(Boolean);
-  const narraciones = narrar ? await narrarEscenas(textos, opts.voz || VOZ_DEFECTO) : [];
+  const narraciones = !narrar ? [] : opts.vocesArchivo ? narrarDesdeArchivos(textos, opts.vocesArchivo) : await narrarEscenas(textos, opts.voz || VOZ_DEFECTO);
   const timing = specTiming(spec, {
     seconds: opts.seconds,
     fade: opts.fade,
@@ -133,7 +140,7 @@ export async function renderReelResult(spec: CarouselSpec, opts: RenderReelOptio
 
   await mkdir(base, { recursive: true });
   const mp4 = join(base, "reel.mp4");
-  const vozTxt = voces.length ? `, ${voces.length} escenas narradas (${opts.voz ?? VOZ_DEFECTO})` : "";
+  const vozTxt = voces.length ? `, ${voces.length} escenas narradas (${opts.vocesArchivo ? "audios ya hechos" : (opts.voz ?? VOZ_DEFECTO)})` : "";
   console.log(`⏳ Animando "${spec.name}" (${timing.scenes.length} escenas, ${timing.total}s, ${timing.frames} cuadros, ritmo ${timing.pace}${vozTxt})…`);
   await captureReel(html, timing, mp4, { audio: opts.audio, voces, revision: opts.revision });
   console.log(`✓ Reel "${spec.name}" → ${mp4}  (${timing.total}s, 1080×1920${opts.audio || voces.length ? "" : ", sin audio"})`);
