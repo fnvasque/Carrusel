@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { z } from "zod";
-import { guardarAprobacion, hashGuardado, hashHistoria } from "./aprobacion.ts";
+import { guardarHashAprobado, hashGuardado, hashHistoria } from "./aprobacion.ts";
 import { hallazgosSensibles } from "./filtro.ts";
 import { motivosDeBorrador } from "./generar.ts";
 
@@ -148,20 +148,62 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
   return motivos;
 }
 
-/** Aprueba el `temporada.json` actual: guarda su hash en aprobado-temporada.json. Rechaza si tiene motivos. */
+/**
+ * Hash de lo que se aprueba: `temporada.json` más el contenido de cada `episodios/<borrador>`
+ * en el orden de los episodios, cada parte con su nombre de archivo y un separador (así,
+ * mover contenido entre archivos también cambia el hash). null si temporada.json no se lee,
+ * no trae la lista de episodios o algún borrador falta, sale de episodios/ o no se lee.
+ */
+function hashTemporada(dirCaso: string): string | null {
+  let texto: string;
+  try {
+    texto = readFileSync(join(dirCaso, ARCHIVO), "utf8");
+  } catch {
+    return null;
+  }
+  let episodios: unknown;
+  try {
+    episodios = (JSON.parse(texto.replace(/^\uFEFF/, "")) as { episodios?: unknown } | null)?.episodios;
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(episodios)) return null;
+  const partes = [`${ARCHIVO}\n${texto}`];
+  for (const e of episodios) {
+    const nombre = (e as { borrador?: unknown } | null)?.borrador;
+    if (typeof nombre !== "string" || !/^ep-\d{2}\.json$/.test(nombre)) return null;
+    const ruta = borradorDentro(dirCaso, nombre);
+    if (!ruta) return null;
+    try {
+      partes.push(`episodios/${nombre}\n${readFileSync(ruta, "utf8")}`);
+    } catch {
+      return null;
+    }
+  }
+  return hashHistoria(partes.join("\n\u0000\n"));
+}
+
+/**
+ * Aprueba la temporada actual (temporada.json y los guiones de todos sus episodios): guarda
+ * su hash en aprobado-temporada.json. Rechaza si tiene motivos o si algún guion no se lee.
+ */
 export function aprobarTemporada(dirCaso: string): void {
   const archivo = join(dirCaso, ARCHIVO);
   if (!existsSync(archivo)) throw new Error(`No hay ${ARCHIVO} en ${dirCaso}`);
   const texto = readFileSync(archivo, "utf8");
   const motivos = motivosTemporada(dirCaso, texto);
   if (motivos.length) throw new Error(`La temporada no se puede aprobar:\n${motivos.map((m) => `- ${m}`).join("\n")}`);
-  guardarAprobacion(dirCaso, APROBADO, texto);
+  const hash = hashTemporada(dirCaso);
+  if (hash === null) throw new Error(`La temporada no se puede aprobar: no pude leer ${ARCHIVO} o los guiones de episodios/.`);
+  guardarHashAprobado(dirCaso, APROBADO, hash);
 }
 
-/** "aprobada" si el hash guardado calza con temporada.json; "cambio" si se editó después; si no, "sin-aprobar". */
+/**
+ * "aprobada" si el hash guardado calza con temporada.json y sus guiones; "cambio" si algo
+ * se editó (o falta un guion) después de aprobar; "sin-aprobar" si no hay aprobación válida.
+ */
 export function estadoTemporada(dirCaso: string): "aprobada" | "sin-aprobar" | "cambio" {
-  const archivo = join(dirCaso, ARCHIVO);
   const guardado = hashGuardado(dirCaso, APROBADO);
-  if (guardado === null || !existsSync(archivo)) return "sin-aprobar";
-  return guardado === hashHistoria(readFileSync(archivo, "utf8")) ? "aprobada" : "cambio";
+  if (guardado === null || !existsSync(join(dirCaso, ARCHIVO))) return "sin-aprobar";
+  return guardado === hashTemporada(dirCaso) ? "aprobada" : "cambio";
 }

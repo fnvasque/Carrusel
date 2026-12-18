@@ -28,7 +28,11 @@ export function aprobar(dirCaso: string): { hash: string } {
 
 /** Guarda en `dirCaso/<salida>` el hash de `texto` (esquema de aprobado.json: `{ hash, fecha }`). */
 export function guardarAprobacion(dirCaso: string, salida: string, texto: string): { hash: string } {
-  const hash = hashHistoria(texto);
+  return guardarHashAprobado(dirCaso, salida, hashHistoria(texto));
+}
+
+/** Guarda en `dirCaso/<salida>` un hash ya calculado, con el esquema de aprobado.json. */
+export function guardarHashAprobado(dirCaso: string, salida: string, hash: string): { hash: string } {
   writeFileSync(join(dirCaso, salida), JSON.stringify({ hash, fecha: new Date().toISOString() }, null, 2) + "\n");
   return { hash };
 }

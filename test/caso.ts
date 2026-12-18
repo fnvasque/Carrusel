@@ -983,4 +983,34 @@ check("la aprobación de la temporada caduca si cambia", () => {
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
+check("la aprobación de la temporada caduca si cambia un guion", () => {
+  const d = temporadaTemporal();
+  try {
+    aprobarTemporada(d);
+    if (estadoTemporada(d) !== "aprobada") throw new Error("aprobada: " + estadoTemporada(d));
+    // Editar ep-02.json después de aprobar → "cambio".
+    const original = readFileSync(join(d, "episodios/ep-02.json"), "utf8");
+    const ep = JSON.parse(original);
+    ep.slides[1].props.body = "Otro guion.";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    if (estadoTemporada(d) !== "cambio") throw new Error("ep-02 editado: " + estadoTemporada(d));
+    // Volver al texto aprobado → "aprobada" de nuevo.
+    writeFileSync(join(d, "episodios/ep-02.json"), original);
+    if (estadoTemporada(d) !== "aprobada") throw new Error("restaurado: " + estadoTemporada(d));
+    // Intercambiar el contenido de dos guiones también cambia el hash.
+    const e3 = readFileSync(join(d, "episodios/ep-03.json"), "utf8");
+    writeFileSync(join(d, "episodios/ep-02.json"), e3);
+    writeFileSync(join(d, "episodios/ep-03.json"), original);
+    if (estadoTemporada(d) !== "cambio") throw new Error("intercambiados: " + estadoTemporada(d));
+    writeFileSync(join(d, "episodios/ep-02.json"), original);
+    writeFileSync(join(d, "episodios/ep-03.json"), e3);
+    // Un guion que falta → "cambio" (no se puede confirmar lo aprobado).
+    rmSync(join(d, "episodios/ep-04.json"));
+    if (estadoTemporada(d) !== "cambio") throw new Error("falta ep-04: " + estadoTemporada(d));
+    let msg = "";
+    try { aprobarTemporada(d); } catch (e) { msg = (e as Error).message; }
+    if (!msg.includes("ep-04.json")) throw new Error("aprobó sin ep-04: " + msg);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
 await done();
