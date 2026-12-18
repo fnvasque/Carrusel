@@ -6,8 +6,14 @@ description: Use when Felipe escribe «/publicar <video>», «publica este video
 # /publicar — publicar un video ya listo en @ia.punto.es
 
 Toma un video terminado (en cualquier proyecto), lo revisa, escribe el caption, te lo muestra y,
-**solo con tu OK explícito**, lo programa como una pieza extra del calendario. Nunca reemplaza una
-pieza del planificador.
+**solo con tu OK explícito**, lo programa en el calendario. Los episodios de una temporada de
+`/caso` son las piezas de la semana: ya no son «extra». Nunca reemplaza ni mueve una pieza que ya
+esté en el plan.
+
+Si la semana no tiene `plan.json`, `programar` lo crea con solo esa pieza. Los siguientes videos de
+esa semana se suman a ese mismo plan. Ojo: una semana con plan queda como «ya planificada» para el
+planificador automático (hoy pausado). Si algún día se reactiva, saltará esas semanas y no
+agregará sus piezas.
 
 ## Cómo se llama el comando (siempre así)
 
@@ -47,8 +53,8 @@ Subcomandos (todos imprimen JSON en stdout; los errores salen por stderr con `�
    - Día y hora → `--cuando "AAAA-MM-DD HH:MM"` (hora de Chile). Resuelve «mañana», «el viernes»
      con la fecha de hoy.
    - Si la hora no es `:00` ni `:30`, proponle la más cercana y espera su respuesta.
-   - Solo valen semanas que ya tienen plan (`semanasConPlan` de `revisar`). Si el error dice que la
-     semana aún no tiene plan, explícaselo y pídele otra fecha.
+   - Vale cualquier semana. `semanasConPlan` (de `revisar`) solo dice cuáles ya tienen plan. Si la
+     semana no tiene, `programar` crea el plan con este video; el `--dry-run` no crea nada.
 
 4. **Caption y hook.** Mira con Read los `cuadros.clave` (y lee la transcripción si hay). Escribe:
    - **hook**: una frase corta que diga lo que el video entrega (va en `--hook`).
@@ -102,7 +108,7 @@ Subcomandos (todos imprimen JSON en stdout; los errores salen por stderr con `�
 
 - Correr `programar` sin `--dry-run` antes del OK explícito de Felipe (y solo después de haberle
   mostrado el caption, la portada, la story, el día y la hora).
-- Reemplazar o mover piezas del planificador.
+- Reemplazar o mover piezas que ya están en el plan.
 - Editar `render.json` o `estado.json`, o tocar a mano `plan.json` y la carpeta de salida.
 - Correr el comando desde `Carrusel` o desde el proyecto del video.
 - Poner el nombre de Felipe en el caption o el hook.
