@@ -53,7 +53,7 @@ Subcomandos (todos imprimen JSON en stdout; los errores salen por stderr con `�
 4. **Caption y hook.** Mira con Read los `cuadros.clave` (y lee la transcripción si hay). Escribe:
    - **hook**: una frase corta que diga lo que el video entrega (va en `--hook`).
    - **caption**, para quien está aprendiendo: una idea, una acción, un ejemplo simple, sin
-     jerga sin explicar. Firma como **@ia.punto.es** con «Te ayudo a partir…»; **nunca con el
+     jerga sin explicar. Firma como **@ia.punto.es** con «Sigue la serie: proyectos reales con IA»; **nunca con el
      nombre de Felipe**. Termina con los `hashtagsBase` que devolvió `revisar`.
    - Límites: máximo **2200 caracteres** y **30 hashtags**.
    - Guarda el caption en un archivo del scratchpad (con Write, no con heredoc) y pásalo a

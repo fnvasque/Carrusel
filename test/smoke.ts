@@ -758,9 +758,9 @@ check("Frame (post): serie en la cabecera, firma y n/total en el pie", () => {
   assert.match(h, />ia</);
   assert.doesNotMatch(h, /NOTICIA|data-brand="logo"|data-brand="label"|data-grid|undefined/);
   // La firma no lleva la línea salvo que se pida.
-  assert.doesNotMatch(h, /Te ayudo a partir/);
+  assert.doesNotMatch(h, /Sigue la serie/);
   const conLinea = renderToStaticMarkup(createElement(Step, { heading: "Paso", index: 1, total: 6, firmaLinea: true }));
-  assert.match(conLinea, /Te ayudo a partir con la IA en tu trabajo/);
+  assert.match(conLinea, /Sigue la serie: proyectos reales con IA/);
 });
 
 check("Frame: sin serie la cabecera izquierda queda vacía (ni pilar ni undefined)", () => {
@@ -926,7 +926,7 @@ check("Cta: con PARTIR dibuja la caja de mensaje directo; sin PARTIR, la pastill
 check("StoryCover: firma con la línea de la cuenta, también en el reel", () => {
   const h = renderToStaticMarkup(createElement(StoryCover, { title: "3 IAs gratis", format: "reel" }));
   assert.match(h, /@ia\.punto\.es/);
-  assert.match(h, /Te ayudo a partir con la IA en tu trabajo/);
+  assert.match(h, /Sigue la serie: proyectos reales con IA/);
 });
 
 check("layout: la fuente al pie reserva su alto real y Step/Stat se ajustan al área", () => {

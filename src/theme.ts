@@ -52,7 +52,7 @@ export const theme = {
   firma: {
     nombre: "@ia.punto.es",
     iniciales: "ia",
-    linea: "Te ayudo a partir con la IA en tu trabajo",
+    linea: "Sigue la serie: proyectos reales con IA",
   },
   /** Radio de las tarjetas (blancas, sin borde). */
   radius: 28,

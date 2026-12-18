@@ -25,7 +25,7 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
 - Nunca copies salidas de herramientas (resultados de comandos, archivos leídos) a la historia
   ni a los resúmenes. Los prompts sí, sin nombres, rutas ni datos.
 - Sin rutas, correos, teléfonos, RUT, claves ni enlaces privados.
-- La pieza firma como **@ia.punto.es** con «Te ayudo a partir…»; **nunca con el nombre Felipe**.
+- La pieza firma como **@ia.punto.es** con «Sigue la serie: proyectos reales con IA»; **nunca con el nombre Felipe**.
 - Nada de esto se commitea en el repo Carrusel.
 
 ## Flujo
@@ -79,8 +79,10 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
      escena `Clip`.
    - Si el reel muestra video del proyecto: `clip "<proyecto>" "<video>" <desde> <hasta> <nombre>`
      y una escena `Clip` con `"archivo": "<nombre>.mp4"`.
-   - Cierre con `Cta`: `"handle": "@ia.punto.es"` y `"reason": "Te ayudo a partir con la IA en tu
-     trabajo"`. Ningún texto dice «Felipe».
+   - Cierre con `Cta`: `"handle": "@ia.punto.es"` y `"reason": "Sigue la serie: proyectos reales con IA"`.
+     En una serie de episodios, el `reason` del Cta cambia por episodio: todos menos el último
+     cierran con `Sigue la serie: episodio <N+1>`; el último, con `Sigue la serie: próxima
+     temporada`. Ningún texto dice «Felipe».
    - El reel es **sin voz** (no pongas `narracion`).
    - **Proyectos de video: el reel es casi todo video.** Si el proyecto es un video (con su
      canción), arma el reel con escenas `Clip` que llevan el texto de cada paso encima (`title` y

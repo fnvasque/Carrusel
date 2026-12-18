@@ -522,7 +522,7 @@ check("problemasCaption: vacío o con el nombre de Felipe da error (M5)", () => 
   igual(problemasCaption("por FELIPE").length, 1);
   igual(problemasCaption("Felipe Vásquez").length, 1);
   igual(problemasCaption("Vasquez enseña").length, 1);
-  igual(problemasCaption("Te ayudo a partir. @ia.punto.es #ia"), []);
+  igual(problemasCaption("Sigue la serie. @ia.punto.es #ia"), []);
   igual(problemasCaption("Los felipes del barrio"), []);
 });
 
