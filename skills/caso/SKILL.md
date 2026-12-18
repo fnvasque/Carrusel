@@ -127,9 +127,12 @@ Una temporada cuenta un proyecto en **4 a 6 episodios** de 30 a 60 s, narrados c
 clonada de Felipe. Los pasos 1 a 5 del flujo de arriba son iguales: primero se aprueba la
 historia. Después, en este orden:
 
-**Modelo de voz: (pendiente de la prueba de voz).** Felipe lo elige en una prueba antes de la
-primera temporada: `text2speech_v2` variante `elevenlabs` o `seed_audio`. Mientras diga
-«pendiente», no generes audio: pregúntale a Felipe cuál eligió.
+**Modelo de voz: `text2speech_v2` con `variant: "elevenlabs"`.** Felipe lo eligió en la prueba
+de voz del 2026-12-18 (suena más a él que `seed_audio`). Clon: «ia.punto.es»
+(`voice_type: "element"`, `voice_id: "4a95145d-5554-4269-99f5-47b24946f104"`). La muestra
+actual suena algo plana; si Felipe graba una más animada, el clon nuevo reemplaza este id.
+Para más energía, escribe la narración como se habla en un reel: frases cortas, preguntas y
+exclamaciones.
 
 1. **Escribir la temporada.** Con la historia aprobada, escribe `caso/temporada.json` y un
    guion por episodio en `caso/episodios/ep-NN.json` (`ep-01.json`, `ep-02.json`…).
