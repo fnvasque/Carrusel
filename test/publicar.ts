@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { commitYVerificar, deshacerCommit, exigirDirRender, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
+import { commitYVerificar, deshacerCommit, exigirDirRender, planVacio, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
 import { leerManifiesto } from "../src/calendario/render.ts";
 import { piezasCercanas, proximoHueco, resolverCuando, semanaDe } from "../src/publicar/hueco.ts";
 import type { Pieza, Plan } from "../src/calendario/plan.ts";
@@ -254,17 +254,62 @@ await checkAsync("programar: dryRun no escribe nada ni llama a commit/render", a
   igual(e.orden, ["pull"]);
 });
 
-await checkAsync("programar: semana sin plan.json → «aún no tiene plan»", async () => {
+await checkAsync("planVacio: pasa PlanSchema con experimento null y sin piezas", async () => {
+  const p = PlanSchema.parse(planVacio("2026-11-09"));
+  igual([p.semana, p.zona, p.piezas.length], ["2026-11-09", "America/Santiago", 0]);
+  igual(p.experimento, { variable: null, motivo: "series-proyectos: semana sin planificador" });
+});
+
+await checkAsync("programar crea plan.json si la semana no lo tiene", async () => {
   const e = entorno();
-  await rechaza(programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps), "la semana 2026-11-09 aún no tiene plan");
-  igual(e.orden, ["pull"]);
+  const r = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps);
+  igual([r.programada, r.semana], [true, "2026-11-09"]);
+  const plan = PlanSchema.parse(planDe(e, "2026-11-09"));
+  igual(plan.piezas.length, 1);
+  igual((plan.experimento as { variable: unknown }).variable, null);
+  parseBorrador(readFileSync(join(e.kb, "_calendario", "2026-11-09", `${r.id}.json`), "utf8"));
+});
+
+await checkAsync("el segundo episodio se suma al plan creado por el primero", async () => {
+  const e = entorno();
+  const a = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00", hook: "Episodio uno del caso" }, e.deps);
+  const b = await programar({ video: e.video, ...ARGS, cuando: "2026-11-13 10:00", hook: "Episodio dos del caso" }, e.deps);
+  igual(planDe(e, "2026-11-09").piezas.map((p) => p.id).sort(), [a.id, b.id].sort());
+});
+
+await checkAsync("dry-run sin plan no escribe nada", async () => {
+  const e = entorno();
+  const r = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00", dryRun: true }, e.deps);
+  igual(r.programada, false);
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09", "plan.json")), false);
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09")), false);
+  igual(existsSync(join(e.outRoot, "2026-11-09")), false);
+});
+
+await checkAsync("plan.json existente que no parsea sigue fallando y no se sobrescribe", async () => {
+  const e = entorno();
+  const ruta = join(e.kb, "_calendario", "2026-11-02", "plan.json");
+  writeFileSync(ruta, "{ roto");
+  await rechaza(programar({ video: e.video, ...ARGS }, e.deps), "JSON");
+  igual(readFileSync(ruta, "utf8"), "{ roto");
+});
+
+await checkAsync("si el commit falla con plan recién creado, no queda plan.json huérfano", async () => {
+  const e = entorno({ commit: async () => { throw new Error("falló el commit"); }, deshacer: async () => "nada" });
+  await rechaza(programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps), "falló el commit");
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09", "plan.json")), false);
+  igual(readdirSync(join(e.kb, "_calendario")).includes("2026-11-09"), false);
 });
 
 await checkAsync("programar: la semana sale del día resuelto («ahora» que cruza a lunes), no de hoy", async () => {
   // Domingo 23:50 en Chile → el hueco es lunes 00:30 de la semana siguiente.
   const cruza = new Date("2026-11-09T02:50:00Z");
   const sin = entorno({ semanas: ["2026-11-02"], ahora: cruza });
-  await rechaza(programar({ video: sin.video, ...ARGS, cuando: "ahora" }, sin.deps), "2026-11-09 aún no tiene plan");
+  // Sin plan en la semana destino: se crea ahí (2026-11-09), no en la semana de hoy.
+  const rs = await programar({ video: sin.video, ...ARGS, cuando: "ahora" }, sin.deps);
+  igual([rs.semana, rs.dia, rs.hora], ["2026-11-09", "2026-11-09", "00:30"]);
+  igual(planDe(sin, "2026-11-09").piezas.length, 1);
+  igual(planDe(sin, "2026-11-02").piezas.length, 1);
   const con = entorno({ semanas: ["2026-11-02", "2026-11-09"], ahora: cruza });
   const r = await programar({ video: con.video, ...ARGS, cuando: "ahora" }, con.deps);
   igual([r.semana, r.dia, r.hora], ["2026-11-09", "2026-11-09", "00:30"]);
