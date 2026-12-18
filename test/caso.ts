@@ -13,6 +13,7 @@ import { filtroAncho, filtroMusica, filtroSonidoClips, generarCaso, parsearTramo
 import { carpetasDeSesiones, codificarRuta, lineaCarpetas, listarSesiones, type SesionResumen } from "../src/caso/sesiones.ts";
 import { parseBorrador } from "../src/calendario/draft.ts";
 import { aprobarTemporada, estadoTemporada, motivosTemporada } from "../src/caso/temporada.ts";
+import { puertaEpisodio, registrarVoz, rutaVoz, vozPendiente } from "../src/caso/episodio.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/projects");
 const PROYECTO = "/tmp/Mi Proyecto 1";
@@ -1010,6 +1011,107 @@ check("la aprobación de la temporada caduca si cambia un guion", () => {
     let msg = "";
     try { aprobarTemporada(d); } catch (e) { msg = (e as Error).message; }
     if (!msg.includes("ep-04.json")) throw new Error("aprobó sin ep-04: " + msg);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+// --- Episodios con voz clonada: audios en caso/voz/ ---
+
+/** Temporada temporal con narración en las escenas 1 y 3 de ep-01. */
+function temporadaConVoz(): string {
+  const d = temporadaTemporal();
+  const ep = leerJson(d, "episodios/ep-01.json");
+  ep.slides[0].narracion = "Armé mi reporte semanal   en una tarde.";
+  ep.slides[2].narracion = "Mañana te muestro el primer intento.";
+  escribirJson(d, "episodios/ep-01.json", ep);
+  writeFileSync(join(d, "audio.mp3"), "audio de prueba");
+  return d;
+}
+
+check("rutaVoz usa dos dígitos para episodio y escena", () => {
+  if (rutaVoz(1, 3) !== "voz/ep-01-s03.mp3") throw new Error(rutaVoz(1, 3));
+  if (rutaVoz(12, 10) !== "voz/ep-12-s10.mp3") throw new Error(rutaVoz(12, 10));
+});
+
+check("vozPendiente lista las escenas narradas sin audio", () => {
+  const d = temporadaConVoz();
+  try {
+    const p = vozPendiente(d, 1);
+    if (JSON.stringify(p.map((x) => x.escena)) !== "[1,3]") throw new Error(JSON.stringify(p));
+    if (!p[0]!.archivo.endsWith("voz/ep-01-s01.mp3") || !p[1]!.archivo.endsWith("voz/ep-01-s03.mp3")) throw new Error(JSON.stringify(p));
+    // El texto es la narración limpia (la que se narra de verdad).
+    if (p[0]!.texto !== "Armé mi reporte semanal en una tarde.") throw new Error(p[0]!.texto);
+    registrarVoz(d, 1, 1, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 3, join(d, "audio.mp3"));
+    if (vozPendiente(d, 1).length) throw new Error("siguen pendientes: " + JSON.stringify(vozPendiente(d, 1)));
+    if (readFileSync(join(d, rutaVoz(1, 3)), "utf8") !== "audio de prueba") throw new Error("no copió el mp3");
+    // Sin el mp3 (aunque esté el .json) vuelve a faltar.
+    rmSync(join(d, rutaVoz(1, 3)));
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[3]") throw new Error("mp3 borrado");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("vozPendiente detecta narración cambiada", () => {
+  const d = temporadaConVoz();
+  try {
+    registrarVoz(d, 1, 1, join(d, "audio.mp3"));
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[3]") throw new Error("registrada");
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[0].narracion = "Armé mi reporte mensual en una tarde.";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    const p = vozPendiente(d, 1);
+    if (JSON.stringify(p.map((x) => x.escena)) !== "[1,3]") throw new Error(JSON.stringify(p));
+    // Solo espacios distintos no cuenta como cambio: es el mismo texto limpio.
+    ep.slides[0].narracion = "Armé mi reporte semanal en una tarde.  ";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[3]") throw new Error("espacios");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("registrarVoz rechaza destinos fuera de voz/", () => {
+  const d = temporadaConVoz();
+  const fuera = mkdtempSync(join(tmpdir(), "caso-fuera-"));
+  try {
+    symlinkSync(fuera, join(d, "voz"));
+    let msg = "";
+    try { registrarVoz(d, 1, 1, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg) throw new Error("registró a través de un enlace hacia fuera");
+    if (existsSync(join(fuera, "ep-01-s01.mp3"))) throw new Error("escribió fuera");
+    // El archivo de destino como enlace simbólico hacia fuera también se rechaza.
+    rmSync(join(d, "voz"));
+    mkdirSync(join(d, "voz"));
+    symlinkSync(join(fuera, "x.mp3"), join(d, rutaVoz(1, 1)));
+    msg = "";
+    try { registrarVoz(d, 1, 1, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg || existsSync(join(fuera, "x.mp3"))) throw new Error("siguió el enlace del destino");
+    // Una escena sin narración no lleva audio.
+    msg = "";
+    try { registrarVoz(d, 1, 2, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg) throw new Error("registró una escena sin narración");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+    rmSync(fuera, { recursive: true, force: true });
+  }
+});
+
+check("puertaEpisodio exige la temporada aprobada y los audios", () => {
+  const d = temporadaConVoz();
+  try {
+    writeFileSync(join(d, "historia.md"), "# Reporte\n\n## Paso 1\n\nPedí la tabla.\n");
+    aprobar(d);
+    const sin = puertaEpisodio(d, 1);
+    if (!sin.some((m) => m.includes("temporada"))) throw new Error(JSON.stringify(sin));
+    aprobarTemporada(d);
+    const m = puertaEpisodio(d, 1);
+    if (!m.some((x) => x.includes("faltan 2 audios de voz"))) throw new Error(JSON.stringify(m));
+    registrarVoz(d, 1, 1, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 3, join(d, "audio.mp3"));
+    const ok = puertaEpisodio(d, 1);
+    if (ok.length) throw new Error(JSON.stringify(ok));
+    // Un episodio que no está en la temporada.
+    if (!puertaEpisodio(d, 9).some((x) => x.includes("9"))) throw new Error("episodio 9");
+    // La historia sin aprobar también bloquea.
+    rmSync(join(d, "aprobado.json"));
+    if (!puertaEpisodio(d, 1).some((x) => x.includes("historia"))) throw new Error("historia");
   } finally { rmSync(d, { recursive: true, force: true }); }
 });
 

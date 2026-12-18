@@ -49,7 +49,7 @@ function textos(v: unknown): string[] {
 }
 
 /** Ruta real de `episodios/<nombre>` si existe y no sale de episodios/ (ni por enlace simbólico). */
-function borradorDentro(dirCaso: string, nombre: string): string | null {
+export function borradorDentro(dirCaso: string, nombre: string): string | null {
   const base = resolve(dirCaso, "episodios");
   const abs = resolve(base, nombre);
   if (!abs.startsWith(base + sep) || !existsSync(abs)) return null;

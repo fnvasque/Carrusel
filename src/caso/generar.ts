@@ -91,7 +91,7 @@ function archivoAudioError(v: unknown): string | undefined {
 /** Marca de color que reemplaza un fondo `image` mientras pasa por parseBorrador (que no los admite). */
 const MARCA_IMAGEN = "__caso_imagen_";
 
-interface BorradorLeido {
+export interface BorradorLeido {
   borrador: Borrador;
   /** Marca de color → fondo `image` ya resuelto a ruta absoluta. */
   imagenes: Map<string, { image: string; overlay: number }>;
@@ -101,7 +101,7 @@ interface BorradorLeido {
  * Lee borrador.json: cambia los fondos `image` por una marca (parseBorrador solo admite
  * ai/gradient/color) y los guarda resueltos para reponerlos en el spec. Lanza si no es válido.
  */
-function leerBorrador(dirCaso: string, crudo: unknown): BorradorLeido {
+export function leerBorrador(dirCaso: string, crudo: unknown): BorradorLeido {
   const imagenes = new Map<string, { image: string; overlay: number }>();
   const copia = JSON.parse(JSON.stringify(crudo)) as { slides?: unknown };
   if (Array.isArray(copia.slides)) {
@@ -119,7 +119,7 @@ function leerBorrador(dirCaso: string, crudo: unknown): BorradorLeido {
 }
 
 /** Repone en el spec los fondos `image` que leerBorrador cambió por una marca. */
-function reponerImagenes(spec: CarouselSpec, imagenes: BorradorLeido["imagenes"]): CarouselSpec {
+export function reponerImagenes(spec: CarouselSpec, imagenes: BorradorLeido["imagenes"]): CarouselSpec {
   return {
     ...spec,
     slides: spec.slides.map((s) => {
@@ -171,16 +171,7 @@ export function puertaGenerar(dirCaso: string): string[] {
  * el hash de exactamente ese texto de historia (sin releer el archivo).
  */
 export function puertaGenerarDe(dirCaso: string, c: ContenidosCaso): string[] {
-  const motivos: string[] = [];
-  if (c.historia === null) motivos.push("La historia no está aprobada (no hay historia.md): escríbela y apruébala.");
-  else {
-    const guardado = hashAprobado(dirCaso);
-    if (guardado === null) motivos.push("La historia no está aprobada: revísala y apruébala.");
-    else if (guardado !== hashHistoria(c.historia)) motivos.push("La historia no está aprobada (cambió después de aprobarla): revísala y apruébala de nuevo.");
-    // El filtro puede haberse vuelto más estricto desde que se aprobó: la historia se vuelve a revisar.
-    const h = resumirHallazgos([c.historia]);
-    if (h) motivos.push(`historia.md contiene datos sensibles (${h.resumen}): tápalos y apruébala de nuevo. ${h.pistas}`);
-  }
+  const motivos = motivosHistoria(dirCaso, c.historia);
   if (c.borrador === null) {
     motivos.push("Falta borrador.json en la carpeta del caso.");
     return motivos;
@@ -188,6 +179,25 @@ export function puertaGenerarDe(dirCaso: string, c: ContenidosCaso): string[] {
   motivos.push(...motivosDeBorrador(dirCaso, c.borrador, "borrador.json"));
   if (typeof c.carrusel === "string") {
     motivos.push(...motivosDeBorrador(dirCaso, c.carrusel, "carrusel.json").map((m) => (m.includes("carrusel.json") ? m : `carrusel.json: ${m}`)));
+  }
+  return motivos;
+}
+
+/**
+ * Motivos de la historia para no generar (vacío = aprobada y sin datos sensibles): la
+ * aprobación se compara con el hash de exactamente `historia` (null = no hay historia.md).
+ * Parte de `puertaGenerar`; los episodios de una temporada la usan sin borrador.json.
+ */
+export function motivosHistoria(dirCaso: string, historia: string | null): string[] {
+  const motivos: string[] = [];
+  if (historia === null) motivos.push("La historia no está aprobada (no hay historia.md): escríbela y apruébala.");
+  else {
+    const guardado = hashAprobado(dirCaso);
+    if (guardado === null) motivos.push("La historia no está aprobada: revísala y apruébala.");
+    else if (guardado !== hashHistoria(historia)) motivos.push("La historia no está aprobada (cambió después de aprobarla): revísala y apruébala de nuevo.");
+    // El filtro puede haberse vuelto más estricto desde que se aprobó: la historia se vuelve a revisar.
+    const h = resumirHallazgos([historia]);
+    if (h) motivos.push(`historia.md contiene datos sensibles (${h.resumen}): tápalos y apruébala de nuevo. ${h.pistas}`);
   }
   return motivos;
 }
@@ -300,11 +310,15 @@ export async function generarCaso(
   // historiaAHtml lanza si queda «Felipe» fuera de las secciones internas: antes de escribir nada.
   const html = historiaAHtml(contenidos.historia!, { dirCaso });
 
-  // Defensa en profundidad: aunque la puerta ya rechaza fondos ai, el render nunca llama a la API de imágenes.
+  return sinImagenesIA(() => renderizar(dirCaso, html, b, imagenes, opts, carrusel));
+}
+
+/** Corre `fn` sin llamar nunca a la API de imágenes (solo caché): defensa en profundidad, la puerta ya rechaza fondos ai. */
+export async function sinImagenesIA<T>(fn: () => Promise<T>): Promise<T> {
   const previo = process.env.CARRUSEL_AI_SOLO_CACHE;
   process.env.CARRUSEL_AI_SOLO_CACHE = "1";
   try {
-    return await renderizar(dirCaso, html, b, imagenes, opts, carrusel);
+    return await fn();
   } finally {
     if (previo === undefined) delete process.env.CARRUSEL_AI_SOLO_CACHE;
     else process.env.CARRUSEL_AI_SOLO_CACHE = previo;
@@ -339,14 +353,35 @@ async function renderizar(
   if (existsSync(dirCarrusel)) for (const f of readdirSync(dirCarrusel)) if (/^slide-\d+\.(png|jpe?g)$/.test(f)) rmSync(join(dirCarrusel, f), { force: true });
   const carrusel = await conAvisosVisuales(avisos, () => renderCarousel(specCarrusel, { outDir, revision: "avisar" }));
 
+  const reel = await renderReelCaso(dirCaso, b, imagenes, avisos);
+  return { pdf, carrusel, reel, avisos };
+}
+
+/**
+ * Reel de un borrador del caso en `salida/<nombre>/reel.mp4` (por defecto, el nombre del
+ * borrador): puntaje a `avisos`, música de `audio` (dentro de clips/) y escenas Clip mezcladas
+ * encima (con `audio: "clips"`, el sonido de los clips). Sin `vocesArchivo` no se narra; con
+ * él, cada escena narrada suena con su archivo (nunca Kokoro). Devuelve la ruta del reel.
+ */
+export async function renderReelCaso(
+  dirCaso: string,
+  b: Borrador,
+  imagenes: BorradorLeido["imagenes"],
+  avisos: string[],
+  opts: { nombre?: string; vocesArchivo?: (string | undefined)[] } = {},
+): Promise<string> {
+  // renderReel junta su outDir con process.cwd(): se pasa relativo para no salir de dirCaso.
+  const outDir = relative(process.cwd(), join(dirCaso, "salida")) || ".";
   avisos.push(avisoPuntaje("del reel", scoreDraft(b, { format: "reel" })));
-  const specReel = reponerImagenes(borradorASpec(b, { format: "reel" }), imagenes);
+  const base = reponerImagenes(borradorASpec(b, { format: "reel" }), imagenes);
+  const specReel = opts.nombre ? { ...base, name: opts.nombre } : base;
   // La música se vuelve a resolver aquí: debe seguir dentro de clips/. Con "clips", el sonido se arma después.
   const sonidoDeClips = b.audio === AUDIO_CLIPS;
+  if (sonidoDeClips && opts.vocesArchivo) throw new Error(`audio "${AUDIO_CLIPS}" reemplaza el sonido del reel y taparía la voz.`);
   const audio = b.audio === undefined || sonidoDeClips ? undefined : rutaDentro(`clips/${b.audio}`, dirCaso, "clips");
   if (audio === null) throw new Error(`El audio ${b.audio} ya no está dentro de clips/`);
-  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, voz: false, revision: "avisar" }));
-
+  const voz = opts.vocesArchivo ? { vocesArchivo: opts.vocesArchivo } : { voz: false as const };
+  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, ...voz, revision: "avisar" }));
   // Escenas Clip: el video del caso (clips/) se mezcla sobre el reel, como en el calendario.
   const rangos = rangosClips(specReel, r.timing);
   if (rangos.length) {
@@ -373,7 +408,7 @@ async function renderizar(
       rmSync(original, { force: true });
     }
   }
-  return { pdf, carrusel, reel: r.path, avisos };
+  return r.path;
 }
 
 /** Ejecuta ffmpeg; lanza con las últimas líneas de error si falla. */

@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync 
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { aprobar, estadoAprobacion } from "./aprobacion.ts";
 import { carpetaCaso, dentroDeCaso } from "./carpeta.ts";
+import { generarEpisodio, registrarVoz, vozPendiente } from "./episodio.ts";
 import { usarChromiumDeCache } from "./chromium.ts";
 import { taparSensible, type Tapado } from "./filtro.ts";
 import { armarMusica, copiarImagen, generarCaso, parsearTramos, recortarClip } from "./generar.ts";
@@ -30,6 +31,9 @@ const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta 
   aprobar  <proyecto>                                    marca caso/historia.md como aprobada
   aprobar-temporada <proyecto>                           revisa y aprueba caso/temporada.json
   generar  <proyecto> [--solo-pdf]                       genera caso.pdf, carrusel y reel
+  voz-pendiente <proyecto> <n>                           JSON con las escenas del episodio n sin audio al día
+  voz      <proyecto> <n> <escena> <mp3>                 registra el audio de una escena en caso/voz/
+  generar-episodio <proyecto> <n>                        genera caso/salida/ep-NN/reel.mp4 con la voz de caso/voz/
 
 --sesiones-de: carpeta cuyas conversaciones se leen, si no es el mismo proyecto
 (por ejemplo, las sesiones están en la carpeta madre).`;
@@ -64,6 +68,14 @@ function leerArgs(argv: string[]): { pos: string[]; sesionesDe?: string; soloPdf
     else pos.push(a);
   }
   return { pos, sesionesDe, soloPdf, conSonido, ancho };
+}
+
+/** Entero positivo de un argumento posicional; ErrorUso si falta o no lo es. */
+function entero(v: string | undefined, que: string): number {
+  if (v === undefined) throw new ErrorUso(`Falta ${que}.`);
+  const x = Number(v);
+  if (!/^\d+$/.test(v) || !Number.isInteger(x) || x < 1) throw new ErrorUso(`${que} debe ser un entero positivo (recibí «${v}»).`);
+  return x;
 }
 
 const corto = (s: string, max = 120): string => {
@@ -201,6 +213,30 @@ async function main(argv: string[]): Promise<void> {
       console.log(`PDF: ${r.pdf}`);
       if (r.carrusel.length) console.log(`Carrusel (${r.carrusel.length}):\n${r.carrusel.map((p) => `  ${p}`).join("\n")}`);
       if (r.reel) console.log(`Reel: ${r.reel}`);
+      if (r.avisos.length) console.log(`Avisos:\n${r.avisos.map((a) => `  - ${a}`).join("\n")}`);
+      return;
+    }
+    case "voz-pendiente": {
+      const n = entero(pos[1], "el número de episodio");
+      console.log(JSON.stringify(vozPendiente(carpetaCaso(proyecto), n), null, 2));
+      return;
+    }
+    case "voz": {
+      const n = entero(pos[1], "el número de episodio");
+      const escena = entero(pos[2], "el número de escena");
+      if (!pos[3]) throw new ErrorUso("voz necesita <n> <escena> <mp3>.");
+      const mp3 = resolve(proyecto, pos[3]);
+      const dir = carpetaCaso(proyecto);
+      registrarVoz(dir, n, escena, mp3);
+      const quedan = vozPendiente(dir, n).length;
+      console.log(`Audio del episodio ${n}, escena ${escena} registrado. Faltan ${quedan} audios de este episodio.`);
+      return;
+    }
+    case "generar-episodio": {
+      const n = entero(pos[1], "el número de episodio");
+      usarChromiumDeCache();
+      const r = await generarEpisodio(carpetaCaso(proyecto), n);
+      console.log(`Reel: ${r.reel}`);
       if (r.avisos.length) console.log(`Avisos:\n${r.avisos.map((a) => `  - ${a}`).join("\n")}`);
       return;
     }
