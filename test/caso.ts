@@ -150,6 +150,10 @@ check("filtro: tokens de reemplazo concretos", () => {
   if (t("analisis_video.md") !== "[archivo]") throw new Error(t("analisis_video.md"));
   if (t("https://api.ejemplo.cl/v1?token=abc123") !== "[enlace]") throw new Error(t("https://api.ejemplo.cl/v1?token=abc123"));
   if (t("+56 9 1234 5678") !== "[teléfono]") throw new Error(t("+56 9 1234 5678"));
+  // Tokens de Supabase (de cuenta y claves de proyecto nuevas), pegados sueltos en el chat.
+  const sbp = "sbp_" + "0123456789abcdef".repeat(2) + "01234567";
+  if (t(`token de supabase: ${sbp}`) !== "token de supabase: [clave]") throw new Error(t(sbp));
+  if (t("sb_secret_" + "AbCdEf0123456789xyz") !== "[clave]") throw new Error(t("sb_secret_AbCdEf0123456789xyz"));
 });
 
 check("filtro: dominio público queda solo como dominio", () => {
