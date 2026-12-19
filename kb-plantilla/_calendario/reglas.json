@@ -244,7 +244,7 @@
       "id": "series-proyectos",
       "desde": "2027-01-04",
       "formato": "reel",
-      "descripcion": "Series de construcción de proyectos: temporadas de 4 a 6 episodios narrados con la voz clonada, demo con datos ficticios, cierre «Sigue la serie»; planificador pausado",
+      "descripcion": "Series de construcción de proyectos: temporadas de 4 a 6 episodios autónomos de 20 a 30 s (50 a 90 palabras) narrados con la voz clonada y con subtítulos, escena 1 y última Clip (loop), sin Cta, «Episodio N de M» en el caption, un clip nuevo por episodio con datos ficticios; planificador pausado",
       "fuente": "docs/superpowers/specs/2026-12-18-series-proyectos-design.md"
     }
   ]

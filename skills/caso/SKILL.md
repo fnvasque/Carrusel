@@ -82,9 +82,8 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
    - Si el reel muestra video del proyecto: `clip "<proyecto>" "<video>" <desde> <hasta> <nombre>`
      y una escena `Clip` con `"archivo": "<nombre>.mp4"`.
    - Cierre con `Cta`: `"handle": "@ia.punto.es"` y `"reason": "Sigue la serie: proyectos reales con IA"`.
-     En una serie de episodios, el `reason` del Cta cambia por episodio: todos menos el último
-     cierran con `Sigue la serie: episodio <N+1>`; el último, con `Sigue la serie: próxima
-     temporada`. Ningún texto dice «Felipe».
+     Los episodios de una temporada **no** llevan Cta (ver el modo temporada). Ningún texto dice
+     «Felipe».
    - El reel es **sin voz** (no pongas `narracion`). Los episodios de una temporada sí llevan
      voz: eso va en el modo temporada.
    - **Proyectos de video: el reel es casi todo video.** Si el proyecto es un video (con su
@@ -123,9 +122,9 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
 
 ## Modo temporada
 
-Una temporada cuenta un proyecto en **4 a 6 episodios** de 30 a 60 s, narrados con la voz
-clonada de Felipe. Los pasos 1 a 5 del flujo de arriba son iguales: primero se aprueba la
-historia. Después, en este orden:
+Una temporada cuenta un proyecto en **4 a 6 episodios** de 20 a 30 s, narrados con la voz
+clonada de Felipe. **Cada episodio se entiende solo**: quien lo ve no vio el anterior. Los
+pasos 1 a 5 del flujo de arriba son iguales: primero se aprueba la historia. Después, en este orden:
 
 **Modelo de voz: `text2speech_v2` con `variant: "elevenlabs"`.** Felipe lo eligió en la prueba
 de voz del 2026-12-18 (suena más a él que `seed_audio`). Clon: «ia.punto.es»
@@ -137,18 +136,23 @@ exclamaciones.
 1. **Escribir la temporada.** Con la historia aprobada, escribe `caso/temporada.json` y un
    guion por episodio en `caso/episodios/ep-NN.json` (`ep-01.json`, `ep-02.json`…).
    - `temporada.json`: `serie` (nombre corto, hasta 40 caracteres) y `episodios`. Cada episodio
-     lleva `n` (1, 2, 3…), `momento`, `gancho` (la frase que deja ganas del siguiente),
+     lleva `n` (1, 2, 3…), `momento`, `gancho` (el gancho visual de la escena 1, que se entiende solo),
      `caption` y `borrador` (`ep-NN.json`).
    - Los momentos van en este orden: `problema-y-resultado`, `primer-intento`,
      `lo-que-se-rompio`, `el-giro`, `lo-que-quedo`. El primero y el último van una sola vez:
      el primero abre la temporada y el último la cierra.
    - Cada `ep-NN.json` es un borrador con el mismo formato que `borrador.json`. El guion va en la
-     `narracion` de cada escena: de 3 a 24 palabras por escena.
-   - **Los primeros 2 segundos muestran el resultado o el problema**, no un título. La escena 1
-     es un `Clip` de la demo, con el rótulo `<serie> · N/total` en su `label` (por ejemplo
-     «Construí un bot · 2/5»).
-   - Cierre con `Cta`: todos menos el último dicen `"reason": "Sigue la serie: episodio <N+1>"`;
-     el último, `"reason": "Sigue la serie: próxima temporada"`.
+     `narracion` de cada escena: de 3 a 24 palabras por escena y **de 50 a 90 palabras en todo
+     el episodio** (20 a 30 s; la puerta lo exige).
+   - **Escena 1: un `Clip` con el gancho visual** (el resultado o el problema, no un título) y
+     texto grande que se entienda sin audio. Lleva el rótulo `<serie> · N/total` chico en su
+     `label` (por ejemplo «Construí un bot · 2/5»). La puerta exige que la escena 1 sea `Clip`.
+   - **Una lección práctica por episodio**, con el pedido a Claude visible en pantalla (por
+     ejemplo una escena `Prompt` con el pedido tal cual).
+   - **Sin `Cta`** (la puerta lo rechaza). **La última escena es un `Clip`**: vuelve a lo visual
+     para que el final empalme con el inicio (loop).
+   - Los episodios salen con subtítulos quemados siempre: escribe la narración para leerse
+     también.
    - El video **nunca** lleva fechas ni días («el viernes», «4 de enero»). Ningún texto dice
      «Felipe».
    - Un episodio **no** usa `"audio": "clips"`: taparía la voz.
@@ -187,17 +191,21 @@ exclamaciones.
 
 5. **Material de pantalla.** Lo que se ve sale de la app corriendo **en local con datos
    ficticios**, nunca con datos reales. En Finflow: `scripts/demo-video/seed-demo.mjs` contra
-   Supabase local. Graba la pantalla y recorta cada momento con `clip`. Revisa cada clip:
+   Supabase local. **Un clip nuevo por episodio**, grabado en local con datos ficticios: no
+   recicles la misma demo en varios episodios. Graba la pantalla y recorta cada momento con
+   `clip`. Revisa cada clip:
    **sin nombres, correos, bancos ni montos reales, y sin socios por nombre.** Lo que ya no se
    puede mostrar funcionando se cuenta con lo que haya (capturas revisadas, el código o el chat
    con la IA); nunca se recrea como si fuera real.
 
 6. **Caption de cada episodio** (va en el `caption` de `temporada.json`):
    - un gancho al inicio;
+   - **`Episodio N de M`** literal (M = total de episodios; la puerta lo exige);
    - el enlace a los episodios anteriores;
    - la fecha del episodio siguiente (solo en el caption, nunca en el video);
    - la frase **`voz generada con IA`** (la puerta la exige);
-   - los hashtags base.
+   - los hashtags base;
+   - una frase que invite a enviarlo a quien le sirva.
    Para programar cada episodio se usa `/publicar` desde `Carrusel-render`. Si la fecha del
    siguiente cambia después de aprobar, cámbiala solo en el caption que le pasas a `/publicar`:
    editar `temporada.json` haría caducar la aprobación.

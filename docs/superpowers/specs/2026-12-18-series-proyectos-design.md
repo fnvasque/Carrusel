@@ -62,12 +62,14 @@ el siguiente. No es un tutorial para replicar paso a paso.
   completo sin que el proyecto se agote.)*
 - El arco tiene cinco momentos: el problema y el resultado final, el primer intento, lo que se
   rompió, el giro y lo que quedó (y lo que viene). Cada episodio cubre uno.
-- Cada episodio dura **30 a 60 s**, va narrado por la voz clonada y muestra en pantalla lo real
-  del proyecto (capturas, clips, el resultado funcionando).
+- ~~Cada episodio dura **30 a 60 s**~~ *(reemplazado por el ajuste: 20 a 30 s)*, va narrado por
+  la voz clonada y muestra en pantalla lo real del proyecto (capturas, clips, el resultado
+  funcionando).
 - **Los primeros 2 segundos muestran el resultado o el problema, no un título.** *(Mi decisión:
   todos los reels medidos desde octubre pierden a la gente en la escena 1.)*
-- Cada episodio termina con un gancho al siguiente («y ahí el bot dejó de responder…») y con el
-  cierre «Sigue la serie: episodio N+1». La fecha del siguiente va **solo en el caption**, nunca
+- ~~Cada episodio termina con un gancho al siguiente («y ahí el bot dejó de responder…») y con el
+  cierre «Sigue la serie: episodio N+1».~~ *(Reemplazado por el ajuste: sin Cta, el episodio
+  termina en loop.)* La fecha del siguiente va **solo en el caption**, nunca
   en el video. *(Mi decisión: así un atraso no obliga a volver a renderizar ni a pagar la voz otra
   vez.)*
 - El cierre nuevo reemplaza «Te ayudo a partir…» y «PARTIR» **en toda la cuenta**: en
@@ -119,8 +121,8 @@ el siguiente. No es un tutorial para replicar paso a paso.
   rompe la idea de que detrás hay una persona.)*
 - El costo sale de los créditos de Higgsfield. Se estima con `estimate_audio_cost` antes de
   generar cada temporada y se le muestra a Felipe.
-- Los subtítulos siguen apagados por defecto: la narración la dice la voz y cada escena lleva
-  su titular.
+- ~~Los subtítulos siguen apagados por defecto: la narración la dice la voz y cada escena lleva
+  su titular.~~ *(Reemplazado por el ajuste: los episodios llevan subtítulos siempre.)*
 
 ### Material de pantalla: demo con datos ficticios
 - Lo que se ve en pantalla sale de **la app corriendo con datos inventados**, nunca con datos
@@ -149,11 +151,38 @@ el siguiente. No es un tutorial para replicar paso a paso.
 ### Cómo se mide el éxito
 Se evalúa al terminar **dos temporadas** (unas 4 semanas desde el primer episodio). *(Mis
 números, para que los corrijas.)*
-- Alcance en 28 días > 1.000 (hoy 50).
-- Seguidores nuevos en 28 días > 50 (hoy 6).
+- ~~Alcance en 28 días > 1.000 (hoy 50).~~ *(Reemplazado por el ajuste: > 300.)*
+- ~~Seguidores nuevos en 28 días > 50 (hoy 6).~~ *(Reemplazado por el ajuste: +15.)*
 - Visionado medio > 6 s y retención a 3 s mejor que el histórico.
 - Continuidad: las vistas del episodio 2 en adelante llegan al menos a la mitad de las del
   episodio 1 de su temporada.
+
+## Ajuste tras el desafío adversarial (2026-12-18)
+
+Un desafío adversarial al diseño concluyó que, con la audiencia actual (alcance mediano 27,
+visionado medio 3,5 s, 1 envío en 33 reels), la serie no puede depender de que alguien haya visto
+el episodio anterior ni cerrar con una tarjeta «Sigue la serie» que casi nadie alcanza a ver.
+Felipe aprobó estos cambios. La historia aprobada no cambia; cambia cómo se corta en episodios.
+
+- **Episodios autónomos de 20 a 30 s.** Cada uno se entiende sin ver los demás. La puerta mide
+  la duración por palabras: de 50 a 90 palabras de narración por episodio.
+- **Sin Cta.** Ningún episodio lleva tarjeta de cierre; el render tampoco agrega la que pondría
+  por defecto.
+- **Loop.** La escena 1 y la última son `Clip`: el final vuelve a lo visual y empalma con el
+  inicio.
+- **Subtítulos siempre.** Los episodios se queman con subtítulos (la mayoría ve sin sonido).
+- **Gancho visual en el primer segundo:** la escena 1 es un `Clip` con el gancho y texto grande
+  que se entiende sin audio.
+- **Una lección práctica por episodio**, con el pedido a Claude visible en pantalla (por ejemplo
+  una escena `Prompt`).
+- **Un clip nuevo por episodio:** no se recicla la misma demo; cada episodio graba el suyo en
+  local con datos ficticios.
+- **Continuidad en el caption, no en el video:** cada caption dice «Episodio N de M», enlaza los
+  anteriores y da la fecha del siguiente.
+- **Prueba de dos ganchos del episodio 1 con Trial Reels:** Felipe la hace desde la app de
+  Instagram (fuera de `/publicar`); hay que verificar que la cuenta tenga Trial Reels disponible.
+- **Meta recalibrada:** «funciona» = alcance en 28 días > 300 y +15 seguidores; alcance > 1.000 o
+  +50 seguidores = «se escapó».
 
 ## Lo que decide quien construya
 - Cómo se escribe `temporada.json` y cómo se reparte la historia en episodios dentro de `/caso`.

@@ -66,6 +66,10 @@ Subcomandos (todos imprimen JSON en stdout; los errores salen por stderr con `�
      escribas un caption nuevo.** Usa el `caption` de ese episodio en `caso/temporada.json` tal
      cual; lo único que puedes ajustar es la fecha del episodio siguiente. Ese caption trae
      «voz generada con IA», y `programar` rechaza un episodio cuyo caption no lo diga.
+     Ese caption también dice «Episodio N de M»: no lo quites (el episodio no lleva tarjeta de
+     cierre; la continuidad va en el caption).
+   - Para probar ganchos, Felipe puede subir el episodio 1 como **Trial Reel** desde la app de
+     Instagram (fuera de `/publicar`).
    - Guarda el caption en un archivo del scratchpad (con Write, no con heredoc) y pásalo a
      `--caption-file`, siempre con **ruta absoluta**: el comando resuelve las rutas relativas contra
      `Carrusel-render`, no contra tu proyecto.
