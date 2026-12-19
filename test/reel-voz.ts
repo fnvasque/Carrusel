@@ -129,6 +129,10 @@ check("tiemposTrozos: continuos, proporcionales al texto, desde el inicio de la 
   assert.equal(tt[1].hasta, tt[2].at);
   assert.equal(tt[2].hasta, +(0.2 + 4.0 + SUBTITULO_COLA).toFixed(3));
   assert.ok(tt[0].hasta - tt[0].at > tt[1].hasta - tt[1].at, "el trozo más largo dura más");
+  // La cola del último trozo no pasa del tope (el fin del reel): si no, la animación dura más que el reel.
+  const topado = tiemposTrozos(["Este aviso lo manda ChatGPT solo, cada mes.", "Ya."], 0.2, 4.0, 4.25);
+  assert.equal(topado[1].hasta, 4.25);
+  assert.equal(tiemposTrozos(["Ya."], 0.2, 1.0, 9)[0].hasta, +(0.2 + 1.0 + SUBTITULO_COLA).toFixed(3), "un tope holgado no cambia nada");
   assert.deepEqual(tiemposTrozos([], 0, 1), []);
   assert.throws(() => tiemposTrozos(["a"], -1, 1), /inválidos/);
   assert.throws(() => tiemposTrozos(["a"], 0, 0), /inválidos/);
@@ -178,6 +182,16 @@ await checkAsync("buildReelPage: sin `subtitulos` no pinta data-subtitulo (la vo
   assert.ok(!apagado.includes(`data-sub-trozo=""`), "sin trozos (el runtime los busca, pero no hay)");
   const encendido = await buildReelPage({ ...spec, defaults: { ...spec.defaults, subtitulos: true } }, t, { voces: [{ start: 0.2, segundos: 3 }, { start: 3.5, segundos: 4 }, undefined] });
   assert.equal((encendido.match(/data-subtitulo=""/g) ?? []).length, 2, "una por escena narrada");
+});
+
+await checkAsync("buildReelPage: el subtítulo de la voz que termina con el reel no se apaga después del final", async () => {
+  // Reel que termina en una escena narrada (como un episodio, que no lleva Cta) y cuya voz llega al final.
+  const sinCta = { ...spec, slides: spec.slides.slice(0, 2), defaults: { ...spec.defaults, subtitulos: true } };
+  const t = specTiming(sinCta);
+  const html = await buildReelPage(sinCta, t, { voces: [undefined, { start: t.total - 1, segundos: 1 }] });
+  const hastas = [...html.matchAll(/data-sub-hasta="([\d.]+)"/g)].map((m) => Number(m[1]));
+  assert.ok(hastas.length > 0, "hay trozos con tiempos");
+  assert.ok(hastas.every((h) => h <= t.total), `ningún trozo pasa de ${t.total} s: ${hastas.join(", ")}`);
 });
 
 check("Hook en reel: no pinta la tarjeta de resultado (la respuesta va en la escena 2); en post sí", () => {
