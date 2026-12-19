@@ -201,7 +201,9 @@ export function puertaEpisodio(dirCaso: string, n: number): string[] {
 
 /**
  * Genera el reel del episodio `n` en `salida/ep-NN/reel.mp4` con los audios de `voz/` (nunca
- * Kokoro) y la mezcla de clips/música de `generarCaso`. Sin carrusel ni PDF. Lanza con todos
+ * Kokoro) y la mezcla de clips/música de `generarCaso`, con subtítulos quemados siempre (se ve
+ * sin audio) y sin el Cta que agrega `validateDraft` (termina en el Clip del loop). Sin
+ * carrusel ni PDF. Lanza con todos
  * los motivos de la puerta sin escribir nada. El puntaje y la revisión visual van a `avisos`.
  */
 export async function generarEpisodio(dirCaso: string, n: number): Promise<{ reel: string; avisos: string[] }> {
@@ -221,6 +223,6 @@ export async function generarEpisodio(dirCaso: string, n: number): Promise<{ ree
   });
 
   const avisos: string[] = [];
-  const reel = await sinImagenesIA(() => renderReelCaso(dirCaso, borrador, imagenes, avisos, { nombre: `ep-${dos(n)}`, vocesArchivo }));
+  const reel = await sinImagenesIA(() => renderReelCaso(dirCaso, borrador, imagenes, avisos, { nombre: `ep-${dos(n)}`, vocesArchivo, subtitulos: true, sinCta: true }));
   return { reel, avisos };
 }

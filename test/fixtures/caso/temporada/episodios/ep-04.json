@@ -3,11 +3,12 @@
   "pillar": "trabajo",
   "slides": [
     {
-      "template": "Hook",
+      "template": "Clip",
       "props": {
-        "title": "Esto es lo que quedó funcionando"
+        "title": "Esto es lo que quedó funcionando",
+        "archivo": "demo.mp4"
       },
-      "narracion": "Esto es lo que quedó funcionando."
+      "narracion": "Esto es lo que quedó funcionando cada semana."
     },
     {
       "template": "Step",
@@ -15,14 +16,22 @@
         "step": 1,
         "heading": "Pide la tabla primero",
         "body": "Así revisas los datos antes del gráfico."
-      }
+      },
+      "narracion": "Primero le pedí a Claude la tabla con los datos de la semana, sin gráficos, para revisar con calma cada número y cada total."
     },
     {
-      "template": "Cta",
+      "template": "Prompt",
       "props": {
-        "title": "Guárdalo para tu próximo reporte",
-        "reason": "Sigue la serie: próxima temporada",
-        "handle": "@ia.punto.es"
+        "heading": "El pedido que usé",
+        "prompt": "Arma una tabla con ventas por día y marca en rojo lo que no cuadre con el total."
+      },
+      "narracion": "Este es el pedido que usé: arma una tabla con ventas por día y marca en rojo lo que no cuadre."
+    },
+    {
+      "template": "Clip",
+      "props": {
+        "title": "Así queda",
+        "archivo": "demo.mp4"
       }
     }
   ]

@@ -160,11 +160,10 @@ await checkAsync("generarEpisodio produce un reel con la voz de los archivos", a
     cpSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/temporada"), d, { recursive: true });
     writeFileSync(join(d, "historia.md"), "# Reporte con IA\n\n## Paso 1\n\nPedí la tabla primero.\n");
     aprobar(d);
-    const archivo = join(d, "episodios", "ep-01.json");
-    const ep = JSON.parse(readFileSync(archivo, "utf8"));
-    ep.slides[0].narracion = "Armé mi reporte semanal en una tarde.";
-    ep.slides[2].narracion = "En el próximo episodio, el primer intento.";
-    writeFileSync(archivo, JSON.stringify(ep, null, 2) + "\n");
+    // El fixture ya cumple las reglas del episodio (Clip al inicio y al final, sin Cta,
+    // 50 a 90 palabras); sus escenas Clip usan clips/demo.mp4.
+    mkdirSync(join(d, "clips"));
+    ffmpeg(["-f", "lavfi", "-i", "testsrc=size=1080x1920:rate=30:duration=2", "-pix_fmt", "yuv420p", join(d, "clips", "demo.mp4")]);
     aprobarTemporada(d);
     // Un tono de 2 s por escena narrada, como si fuera la voz clonada.
     const tono = join(d, "tono.mp3");
@@ -172,7 +171,20 @@ await checkAsync("generarEpisodio produce un reel con la voz de los archivos", a
     for (const p of vozPendiente(d, 1)) registrarVoz(d, 1, p.escena, p.hash, tono);
     if (vozPendiente(d, 1).length) throw new Error("quedaron audios pendientes");
 
-    const r = await generarEpisodio(d, 1);
+    // renderReel anota en su línea de inicio si quema subtítulos y cuántas escenas anima.
+    const lineas: string[] = [];
+    const log = console.log;
+    console.log = (...xs: unknown[]) => { lineas.push(xs.map(String).join(" ")); log(...xs); };
+    let r: Awaited<ReturnType<typeof generarEpisodio>>;
+    try {
+      r = await generarEpisodio(d, 1);
+    } finally {
+      console.log = log;
+    }
+    const animando = lineas.find((x) => x.includes("Animando"));
+    if (!animando?.includes("con subtítulos")) throw new Error(`el episodio no pidió subtítulos: ${animando}`);
+    // 4 escenas del guion: sin el Cta que agregaría validateDraft.
+    if (!animando.includes("(4 escenas")) throw new Error(`el episodio no tiene 4 escenas: ${animando}`);
     if (r.reel !== join(d, "salida", "ep-01", "reel.mp4")) throw new Error(`reel en ${r.reel}`);
     if (!existsSync(r.reel) || statSync(r.reel).size === 0) throw new Error("reel.mp4 no existe o está vacío");
     const pistas = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", r.reel], { encoding: "utf8" }).stdout.trim();

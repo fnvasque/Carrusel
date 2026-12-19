@@ -141,7 +141,8 @@ export async function renderReelResult(spec: CarouselSpec, opts: RenderReelOptio
   await mkdir(base, { recursive: true });
   const mp4 = join(base, "reel.mp4");
   const vozTxt = voces.length ? `, ${voces.length} escenas narradas (${opts.vocesArchivo ? "audios ya hechos" : (opts.voz ?? VOZ_DEFECTO)})` : "";
-  console.log(`⏳ Animando "${spec.name}" (${timing.scenes.length} escenas, ${timing.total}s, ${timing.frames} cuadros, ritmo ${timing.pace}${vozTxt})…`);
+  const subsTxt = opts.subtitulos === true ? ", con subtítulos" : "";
+  console.log(`⏳ Animando "${spec.name}" (${timing.scenes.length} escenas, ${timing.total}s, ${timing.frames} cuadros, ritmo ${timing.pace}${vozTxt}${subsTxt})…`);
   await captureReel(html, timing, mp4, { audio: opts.audio, voces, revision: opts.revision });
   console.log(`✓ Reel "${spec.name}" → ${mp4}  (${timing.total}s, 1080×1920${opts.audio || voces.length ? "" : ", sin audio"})`);
   if (!opts.audio && !voces.length) console.log("  Súbelo y añádele un audio en tendencia dentro de la app.");

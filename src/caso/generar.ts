@@ -10,6 +10,7 @@ import { scoreDraft } from "../remix/registry.ts";
 import { renderCarousel } from "../render/renderCarousel.ts";
 import { renderReelResult } from "../reel/renderReel.ts";
 import { THRESHOLD } from "../score/virality.ts";
+import { Cta } from "../templates/index.ts";
 import type { CarouselSpec } from "../templates/types.ts";
 
 /** Todos los textos de un valor JSON, a cualquier profundidad. */
@@ -358,30 +359,43 @@ async function renderizar(
 }
 
 /**
+ * Quita el Cta que `validateDraft` agrega al final cuando el borrador no trae uno: un
+ * episodio de temporada no cierra con tarjeta (termina en el Clip que hace loop). Si el
+ * borrador trae su propio Cta, el spec queda igual.
+ */
+export function quitarCtaAgregado(b: Borrador, spec: CarouselSpec): CarouselSpec {
+  if (b.slides.some((s) => s.template === "Cta")) return spec;
+  const ultima = spec.slides[spec.slides.length - 1];
+  return ultima?.template === Cta ? { ...spec, slides: spec.slides.slice(0, -1) } : spec;
+}
+
+/**
  * Reel de un borrador del caso en `salida/<nombre>/reel.mp4` (por defecto, el nombre del
  * borrador): puntaje a `avisos`, música de `audio` (dentro de clips/) y escenas Clip mezcladas
  * encima (con `audio: "clips"`, el sonido de los clips). Sin `vocesArchivo` no se narra; con
- * él, cada escena narrada suena con su archivo (nunca Kokoro). Devuelve la ruta del reel.
+ * él, cada escena narrada suena con su archivo (nunca Kokoro). `subtitulos` quema la
+ * narración; `sinCta` quita el Cta que agrega `validateDraft` (episodios). Devuelve la ruta del reel.
  */
 export async function renderReelCaso(
   dirCaso: string,
   b: Borrador,
   imagenes: BorradorLeido["imagenes"],
   avisos: string[],
-  opts: { nombre?: string; vocesArchivo?: (string | undefined)[] } = {},
+  opts: { nombre?: string; vocesArchivo?: (string | undefined)[]; subtitulos?: boolean; sinCta?: boolean } = {},
 ): Promise<string> {
   // renderReel junta su outDir con process.cwd(): se pasa relativo para no salir de dirCaso.
   const outDir = relative(process.cwd(), join(dirCaso, "salida")) || ".";
   avisos.push(avisoPuntaje("del reel", scoreDraft(b, { format: "reel" })));
   const base = reponerImagenes(borradorASpec(b, { format: "reel" }), imagenes);
-  const specReel = opts.nombre ? { ...base, name: opts.nombre } : base;
+  const conNombre = opts.nombre ? { ...base, name: opts.nombre } : base;
+  const specReel = opts.sinCta ? quitarCtaAgregado(b, conNombre) : conNombre;
   // La música se vuelve a resolver aquí: debe seguir dentro de clips/. Con "clips", el sonido se arma después.
   const sonidoDeClips = b.audio === AUDIO_CLIPS;
   if (sonidoDeClips && opts.vocesArchivo) throw new Error(`audio "${AUDIO_CLIPS}" reemplaza el sonido del reel y taparía la voz.`);
   const audio = b.audio === undefined || sonidoDeClips ? undefined : rutaDentro(`clips/${b.audio}`, dirCaso, "clips");
   if (audio === null) throw new Error(`El audio ${b.audio} ya no está dentro de clips/`);
   const voz = opts.vocesArchivo ? { vocesArchivo: opts.vocesArchivo } : { voz: false as const };
-  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, ...voz, revision: "avisar" }));
+  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, ...voz, subtitulos: opts.subtitulos === true, revision: "avisar" }));
   // Escenas Clip: el video del caso (clips/) se mezcla sobre el reel, como en el calendario.
   const rangos = rangosClips(specReel, r.timing);
   if (rangos.length) {

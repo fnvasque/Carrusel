@@ -35,16 +35,14 @@ const ARCHIVO = "temporada.json";
 const APROBADO = "aprobado-temporada.json";
 const AVISO_VOZ = "voz generada con IA";
 
-/** Fechas y días de la semana: el video nunca los lleva (la fecha va solo en el caption). */
-/** El cierre de la serie reemplaza «PARTIR» en toda la cuenta: ningún texto de un episodio lo pide. */
+/** La serie reemplaza «PARTIR» en toda la cuenta: ningún texto de un episodio lo pide. */
 const PARTIR = /\bPARTIR\b/;
 
-const FECHA = /\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b\d{4}-\d{2}-\d{2}\b/i;
+/** Palabras de narración de un episodio (sumando todas sus escenas): 20 a 30 s de voz. */
+export const PALABRAS_EPISODIO = [50, 90] as const;
 
-/** `reason` exacto del Cta que cierra el episodio `n` de `total`. */
-export function cierreEpisodio(n: number, total: number): string {
-  return n < total ? `Sigue la serie: episodio ${n + 1}` : "Sigue la serie: próxima temporada";
-}
+/** Fechas y días de la semana: el video nunca los lleva (la fecha va solo en el caption). */
+const FECHA = /\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b\d{4}-\d{2}-\d{2}\b/i;
 
 function textos(v: unknown): string[] {
   if (typeof v === "string") return [v];
@@ -68,10 +66,12 @@ export function borradorDentro(dirCaso: string, nombre: string): string | null {
 
 /**
  * Motivos para no aprobar ni generar la temporada (vacío = está bien): forma, 4 a 6
- * episodios, `n` de 1 a N, arco en el orden de MOMENTOS, aviso de voz en cada caption,
- * y por episodio: su borrador existe, pasa `motivosDeBorrador`, cierra con el Cta que
- * le toca, tiene al menos una escena narrada, no tiene fechas ni días en el video y no
- * dice «PARTIR» (ni en el video ni en su gancho o caption).
+ * episodios, `n` de 1 a N, arco en el orden de MOMENTOS, aviso de voz y «Episodio N de M»
+ * en cada caption, y por episodio (autónomo, 20 a 30 s, ajuste del 2026-12-18): su borrador
+ * existe, pasa `motivosDeBorrador`, empieza y termina en una escena Clip (el final empalma
+ * con el inicio: loop), no lleva Cta, tiene al menos una escena narrada y de 50 a 90
+ * palabras de narración en total, no tiene fechas ni días en el video y no dice «PARTIR»
+ * (ni en el video ni en su gancho o caption).
  */
 export function motivosTemporada(dirCaso: string, texto: string): string[] {
   let crudo: unknown;
@@ -118,9 +118,11 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
 
   for (const e of t.episodios) {
     if ([e.gancho, e.caption].some((x) => PARTIR.test(x))) {
-      motivos.push(`El episodio ${e.n} dice «PARTIR» en su gancho o caption: la serie cierra con «Sigue la serie», no con PARTIR.`);
+      motivos.push(`El episodio ${e.n} dice «PARTIR» en su gancho o caption: la serie no pide PARTIR.`);
     }
     if (!e.caption.includes(AVISO_VOZ)) motivos.push(`El caption del episodio ${e.n} debe decir «${AVISO_VOZ}».`);
+    const numero = `Episodio ${e.n} de ${total}`;
+    if (!e.caption.includes(numero)) motivos.push(`El caption del episodio ${e.n} debe decir «${numero}» (cada episodio se entiende solo y dice dónde va).`);
   }
 
   const vistos = new Set<string>();
@@ -147,24 +149,32 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
       motivos.push(`${e.borrador}: el video no lleva fecha ni día de la semana («${conFecha.slice(0, 60)}»); la fecha va solo en el caption.`);
     }
     if (textoVideo.some((x) => PARTIR.test(x))) {
-      motivos.push(`${e.borrador}: el video dice «PARTIR»; la serie cierra con «Sigue la serie», no con PARTIR.`);
+      motivos.push(`${e.borrador}: el video dice «PARTIR»; la serie no pide PARTIR.`);
     }
     // Sin una escena narrada saldría un reel mudo (la voz clonada es el episodio).
     let narradas: number | null = null;
+    let palabras = 0;
     try {
       const { borrador } = leerBorrador(dirCaso, b);
-      narradas = textosNarracion(borradorASpec(borrador, { format: "reel" })).filter((x) => x !== undefined).length;
+      const narraciones = textosNarracion(borradorASpec(borrador, { format: "reel" })).filter((x) => x !== undefined);
+      narradas = narraciones.length;
+      palabras = narraciones.reduce((n, x) => n + x.split(/\s+/).filter(Boolean).length, 0);
     } catch {
       // Borrador inválido: motivosDeBorrador ya lo dijo.
     }
     if (narradas === 0) motivos.push(`${e.borrador}: ninguna escena tiene narración; el episodio va narrado con la voz clonada.`);
-    const cierre = cierreEpisodio(e.n, total);
-    const slides = (b as { slides?: unknown } | null)?.slides;
-    const tieneCierre = Array.isArray(slides) && slides.some((s) => {
-      const sl = s as { template?: unknown; props?: { reason?: unknown } } | null;
-      return sl?.template === "Cta" && sl.props?.reason === cierre;
-    });
-    if (!tieneCierre) motivos.push(`${e.borrador}: debe cerrar con una escena Cta con reason «${cierre}».`);
+    if (narradas !== null && (palabras < PALABRAS_EPISODIO[0] || palabras > PALABRAS_EPISODIO[1])) {
+      motivos.push(`${e.borrador}: la narración tiene ${palabras} palabras; el episodio dura 20 a 30 s: debe tener de ${PALABRAS_EPISODIO[0]} a ${PALABRAS_EPISODIO[1]} palabras.`);
+    }
+    // Episodio autónomo: abre con un Clip (gancho visual), no cierra con tarjeta y termina en
+    // un Clip que empalma con el inicio (loop).
+    const crudas = (b as { slides?: unknown } | null)?.slides;
+    const plantillas = Array.isArray(crudas) ? crudas.map((s) => (s as { template?: unknown } | null)?.template) : [];
+    if (plantillas.length) {
+      if (plantillas[0] !== "Clip") motivos.push(`${e.borrador}: la escena 1 debe ser un Clip (el gancho visual del primer segundo).`);
+      if (plantillas.includes("Cta")) motivos.push(`${e.borrador}: un episodio no cierra con Cta: termina en loop hacia la primera escena`);
+      if (plantillas[plantillas.length - 1] !== "Clip") motivos.push(`${e.borrador}: la última escena debe ser un Clip para que el final haga loop con el inicio.`);
+    }
   }
   return motivos;
 }
