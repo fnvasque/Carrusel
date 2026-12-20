@@ -31,6 +31,15 @@ export const SUBTITULO_PILDORA_ALTO = Math.round(SUBTITULO_SIZE * 1.2 * 2) + 2 *
  * porque en blend lighten la píldora tinta no se ve sobre un video.
  */
 export const SUBTITULO_ZONA_ALTO = SUBTITULO_BOTTOM + SUBTITULO_PILDORA_ALTO + 60;
+/**
+ * Subtítulo «abajo» (episodios de una temporada): la píldora baja casi al borde
+ * para no tapar la pantalla del proyecto. Queda dentro de la zona de la interfaz
+ * de Instagram (el pie del caption puede montarse encima); por eso no es el valor
+ * por defecto del calendario.
+ */
+export const SUBTITULO_BOTTOM_ABAJO = 200;
+/** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
+export const SUBTITULO_ZONA_ALTO_ABAJO = SUBTITULO_BOTTOM_ABAJO + SUBTITULO_PILDORA_ALTO + 60;
 export const SUBTITULO_MAX_PALABRAS = 10;
 export const SUBTITULO_MAX_CHARS = 48;
 
@@ -145,9 +154,9 @@ export interface VozEscena {
  * en segundos del reel; el runtime los enciende y apaga). Sin tiempos de voz
  * (sin narración sintetizada), muestra el texto entero mientras dura la escena.
  */
-export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena, tope = Infinity): string {
+export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena, tope = Infinity, base = SUBTITULO_BOTTOM): string {
   if (typeof narracion !== "string" || !narracion.trim()) return "";
-  const bottom = SUBTITULO_BOTTOM + sourceReserve(typeof source === "string" ? source : undefined);
+  const bottom = base + sourceReserve(typeof source === "string" ? source : undefined);
   const estilo =
     `position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:960px;box-sizing:border-box;padding:${SUBTITULO_PILDORA_PAD}px 32px;border-radius:44px;` +
     `background:rgba(17,17,17,0.88);` +
@@ -176,14 +185,14 @@ async function gsapScript(file: string): Promise<string> {
  * `subtitulos: true`), la barra de progreso, GSAP + SplitText inline, los tiempos y
  * el runtime que expone `window.__reel`. Los fondos `ai` deben venir ya resueltos.
  */
-export async function buildReelPage(spec: CarouselSpec, timing: ReelTiming, opts: { voces?: (VozEscena | undefined)[] } = {}): Promise<string> {
+export async function buildReelPage(spec: CarouselSpec, timing: ReelTiming, opts: { voces?: (VozEscena | undefined)[]; subtitulosAbajo?: boolean } = {}): Promise<string> {
   const { width, height } = FORMATS.reel;
   const scenes = spec.slides
     .map((slide, i) => {
       const props = { ...spec.defaults, ...slide.props, format: "reel" as const };
       const markup = renderToStaticMarkup(createElement(slide.template, props));
       // Subtítulo quemado solo con `subtitulos: true` (por defecto apagado: la voz va igual, sin texto abajo).
-      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i], timing.total) : "";
+      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i], timing.total, opts.subtitulosAbajo ? SUBTITULO_BOTTOM_ABAJO : SUBTITULO_BOTTOM) : "";
       return `<div data-scene="${i}" data-plantilla="${slide.template.name}" style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;overflow:hidden;">${markup}${sub}</div>`;
     })
     .join("");

@@ -59,6 +59,8 @@ export interface RenderReelOptions {
    * cambia la voz ni los tiempos.
    */
   subtitulos?: boolean;
+  /** Con `subtitulos`: la píldora va casi al borde inferior (`SUBTITULO_BOTTOM_ABAJO`), para episodios. */
+  subtitulosAbajo?: boolean;
 }
 
 /** Resultado del render: ruta del MP4 (o del directorio de escenas) y duración del reel. */
@@ -128,6 +130,7 @@ export async function renderReelResult(spec: CarouselSpec, opts: RenderReelOptio
   };
   const html = await buildReelPage(resolved, timing, {
     voces: narraciones.map((n, i) => (n ? { start: inicios[i], segundos: n.segundos } : undefined)),
+    subtitulosAbajo: opts.subtitulosAbajo === true,
   });
   const durationMs = Math.round(timing.total * 1000);
 

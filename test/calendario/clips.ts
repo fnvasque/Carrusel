@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { Clip, Hook, Step, Cta } from "../../src/templates/index.ts";
 import type { CarouselSpec } from "../../src/templates/types.ts";
-import { SUBTITULO_BOTTOM, SUBTITULO_ZONA_ALTO } from "../../src/reel/page.ts";
+import { SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_ZONA_ALTO, SUBTITULO_ZONA_ALTO_ABAJO } from "../../src/reel/page.ts";
 import { borradorASpec } from "../../src/calendario/draft.ts";
 import { CLIP_SOMBRA_ABAJO_MIN, CLIP_SOMBRA_ABAJO_RAMPA, ARCHIVO_CLIP_RE, CLIP_BRILLO, CLIP_FADE, CLIP_SOMBRA_ALTO, CLIP_SOMBRA_MIN, archivoClipError, clipsFaltantes, filtroClips, rangosClips, rutaClip } from "../../src/calendario/clips.ts";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -108,6 +108,13 @@ check("filtroClips: la máscara también oscurece la franja del subtítulo (deri
   // A media escala (540×960) la franja se escala con el alto.
   const m = filtroClips([{ escena: 0, archivo: "a.mp4", inicio: 0, fin: 2 }], { width: 540, height: 960, fps: 30 });
   assert.ok(m.includes(`gt(Y,${960 - Math.round(SUBTITULO_ZONA_ALTO / 2)}),`));
+});
+
+check("filtroClips: con la zona «abajo» la franja oscura solo cubre el subtítulo bajo", () => {
+  const f = filtroClips([{ escena: 0, archivo: "a.mp4", inicio: 0, fin: 2 }], DIM, SUBTITULO_ZONA_ALTO_ABAJO);
+  assert.ok(SUBTITULO_ZONA_ALTO_ABAJO > SUBTITULO_BOTTOM_ABAJO && SUBTITULO_ZONA_ALTO_ABAJO < SUBTITULO_ZONA_ALTO);
+  assert.ok(f.includes(`gt(Y,${1920 - SUBTITULO_ZONA_ALTO_ABAJO}),${CLIP_SOMBRA_ABAJO_MIN}`));
+  assert.ok(!f.includes(`gt(Y,${1920 - SUBTITULO_ZONA_ALTO}),`));
 });
 
 check("Hook con hookVideo en el reel va oscuro (el video se mezcla debajo en lighten); sin hookVideo o en carrusel, papel", () => {

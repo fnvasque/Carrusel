@@ -6,6 +6,7 @@ import { hallazgosSensibles } from "./filtro.ts";
 import { historiaAHtml, renderPdf } from "./pdf.ts";
 import { borradorASpec, parseBorrador, type Borrador } from "../calendario/draft.ts";
 import { archivoClipError, CLIP_BRILLO, mezclarClips, rangosClips } from "../calendario/clips.ts";
+import { SUBTITULO_ZONA_ALTO_ABAJO } from "../reel/page.ts";
 import { scoreDraft } from "../remix/registry.ts";
 import { renderCarousel } from "../render/renderCarousel.ts";
 import { renderReelResult } from "../reel/renderReel.ts";
@@ -381,7 +382,7 @@ export async function renderReelCaso(
   b: Borrador,
   imagenes: BorradorLeido["imagenes"],
   avisos: string[],
-  opts: { nombre?: string; vocesArchivo?: (string | undefined)[]; subtitulos?: boolean; sinCta?: boolean } = {},
+  opts: { nombre?: string; vocesArchivo?: (string | undefined)[]; subtitulos?: boolean; subtitulosAbajo?: boolean; sinCta?: boolean } = {},
 ): Promise<string> {
   // renderReel junta su outDir con process.cwd(): se pasa relativo para no salir de dirCaso.
   const outDir = relative(process.cwd(), join(dirCaso, "salida")) || ".";
@@ -395,7 +396,8 @@ export async function renderReelCaso(
   const audio = b.audio === undefined || sonidoDeClips ? undefined : rutaDentro(`clips/${b.audio}`, dirCaso, "clips");
   if (audio === null) throw new Error(`El audio ${b.audio} ya no está dentro de clips/`);
   const voz = opts.vocesArchivo ? { vocesArchivo: opts.vocesArchivo } : { voz: false as const };
-  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, ...voz, subtitulos: opts.subtitulos === true, revision: "avisar" }));
+  const r = await conAvisosVisuales(avisos, () => renderReelResult(specReel, { outDir, pace: b.pace, audio, logoEnCuadro0: b.logoEnCuadro0, ...voz, subtitulos: opts.subtitulos === true, subtitulosAbajo: opts.subtitulosAbajo === true, revision: "avisar" }));
+  const zonaAlto = opts.subtitulos === true && opts.subtitulosAbajo === true ? SUBTITULO_ZONA_ALTO_ABAJO : undefined;
   // Escenas Clip: el video del caso (clips/) se mezcla sobre el reel, como en el calendario.
   const rangos = rangosClips(specReel, r.timing);
   if (rangos.length) {
@@ -408,11 +410,11 @@ export async function renderReelCaso(
       return { ruta, rango };
     });
     try {
-      if (!sonidoDeClips) await mezclarClips(original, clips, r.path);
+      if (!sonidoDeClips) await mezclarClips(original, clips, r.path, zonaAlto);
       else {
         const mudo = join(dirCaso, "salida", specReel.name, ".reel-mudo.mp4");
         try {
-          await mezclarClips(original, clips, mudo);
+          await mezclarClips(original, clips, mudo, zonaAlto);
           await ponerSonidoDeClips(mudo, clips, r.timing.total, r.path);
         } finally {
           rmSync(mudo, { force: true });

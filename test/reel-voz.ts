@@ -4,10 +4,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { conNarracion, NARRACION_MARGEN, reelTiming, segundosDeLectura, specTiming } from "../src/reel/timing.ts";
 import { tiemposDeLectura } from "../src/calendario/qa.ts";
-import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ } from "../src/reel/capture.ts";
+import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ, NIVEL_VOZ, PULIDO_VOZ } from "../src/reel/capture.ts";
 import { inicioVoces, VOZ_ENTRADA } from "../src/reel/renderReel.ts";
 import { narrarDesdeArchivos, parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
-import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
+import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
 import { Hook, Screen, Cta } from "../src/templates/index.ts";
 import { applyBrandStyle } from "../src/render/background.ts";
 import { REEL_SAFE_BOTTOM, SUBTITULO_RESERVA, contentHeight, subtituloReserve } from "../src/templates/layout.ts";
@@ -232,6 +232,26 @@ check("narrarDesdeArchivos usa el archivo y su duración", () => {
 
 check("narrarDesdeArchivos lanza si falta el audio de una escena narrada", () => {
   assert.throws(() => narrarDesdeArchivos([undefined, "texto"], [undefined, undefined], () => 1), /falta el audio de la escena 2/);
+});
+
+check("ffmpegArgs: cada voz entra y sale con fundido corto, y la mezcla con voz queda a −14 LUFS", () => {
+  const t = reelTiming([4, 5], 0.3, "gancho");
+  const fc = (a: string[]) => a[a.indexOf("-filter_complex") + 1];
+  const mezcla = fc(ffmpegArgs(t, "out.mp4", "m.mp3", [{ path: "v0.wav", start: 0.2 }, { path: "v1.wav", start: 4 }]));
+  assert.equal(mezcla.split(PULIDO_VOZ).length - 1, 2, "una vez por voz");
+  assert.ok(mezcla.includes(`${PULIDO_VOZ},volume=${GANANCIA_VOZ},adelay=200:all=1[v0]`), "el pulido va antes de colocar la voz");
+  assert.ok(/afade=t=in:d=0\.015/.test(PULIDO_VOZ) && /areverse,afade=t=in:d=0\.08,areverse/.test(PULIDO_VOZ), "15 ms de entrada, 80 ms de salida");
+  assert.ok(mezcla.includes(`normalize=0,${NIVEL_VOZ},apad`), "nivel tras la mezcla");
+  assert.ok(NIVEL_VOZ.includes("I=-14") && NIVEL_VOZ.includes("aresample=48000"));
+  // Sin voces, la música sigue tal cual: ni pulido ni loudnorm.
+  const solo = ffmpegArgs(t, "out.mp4", "m.mp3").join(" ");
+  assert.ok(!solo.includes("loudnorm") && !solo.includes("areverse"));
+});
+
+check("subtitulo: con base «abajo» la píldora baja a SUBTITULO_BOTTOM_ABAJO (episodios)", () => {
+  assert.ok(SUBTITULO_BOTTOM_ABAJO < SUBTITULO_BOTTOM);
+  assert.ok(subtitulo("Hola a todos", undefined, undefined, Infinity, SUBTITULO_BOTTOM_ABAJO).includes(`bottom:${SUBTITULO_BOTTOM_ABAJO}px`));
+  assert.ok(subtitulo("Hola a todos").includes(`bottom:${SUBTITULO_BOTTOM}px`), "por defecto, la de siempre");
 });
 
 await done();

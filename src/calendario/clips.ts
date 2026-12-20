@@ -105,7 +105,7 @@ const num = (n: number): string => String(+n.toFixed(3));
  * último cuadro si es más corto, se oscurece, se funde y se desplaza a su
  * `inicio` con negro antes y después; luego se encadenan en blend lighten.
  */
-export function filtroClips(rangos: RangoClip[], dim: { width: number; height: number; fps: number }): string {
+export function filtroClips(rangos: RangoClip[], dim: { width: number; height: number; fps: number }, zonaAlto = SUBTITULO_ZONA_ALTO): string {
   const partes: string[] = ["[0:v]format=gbrp[v0]"];
   const alto = Math.round(dim.height * CLIP_SOMBRA_ALTO);
   rangos.forEach((r, k) => {
@@ -125,7 +125,7 @@ export function filtroClips(rangos: RangoClip[], dim: { width: number; height: n
     // Máscara gris (CLIP_SOMBRA_MIN arriba → 1 a la altura `alto`) y multiply sobre el clip.
     const arriba = `if(lt(Y,${alto}),${CLIP_SOMBRA_MIN}+${1 - CLIP_SOMBRA_MIN}*Y/${alto},1)`;
     // Abajo: factor 1 sobre y0 − rampa, baja linealmente hasta CLIP_SOMBRA_ABAJO_MIN en y0 y ahí se queda.
-    const y0 = dim.height - Math.round((SUBTITULO_ZONA_ALTO * dim.height) / 1920);
+    const y0 = dim.height - Math.round((zonaAlto * dim.height) / 1920);
     const rampa = Math.round((CLIP_SOMBRA_ABAJO_RAMPA * dim.height) / 1920);
     const abajo = `if(gt(Y,${y0}),${CLIP_SOMBRA_ABAJO_MIN},if(gt(Y,${y0 - rampa}),1-${1 - CLIP_SOMBRA_ABAJO_MIN}*(Y-${y0 - rampa})/${rampa},1))`;
     const mascara = `geq=lum='255*(${arriba})*(${abajo})':cb=128:cr=128,format=gray,format=gbrp`;
@@ -160,12 +160,12 @@ export function dimensionesDe(mp4: string): { width: number; height: number; fps
  * Mezcla los clips sobre `reel` y escribe `salida` (video recodificado, audio
  * copiado tal cual). Lanza si ffmpeg falla.
  */
-export function mezclarClips(reel: string, clips: { ruta: string; rango: RangoClip }[], salida: string): Promise<void> {
+export function mezclarClips(reel: string, clips: { ruta: string; rango: RangoClip }[], salida: string, zonaAlto?: number): Promise<void> {
   const dim = dimensionesDe(reel);
   const args = [
     "-v", "error", "-y", "-i", reel,
     ...clips.flatMap((c) => ["-i", c.ruta]),
-    "-filter_complex", filtroClips(clips.map((c) => c.rango), dim),
+    "-filter_complex", filtroClips(clips.map((c) => c.rango), dim, zonaAlto),
     "-map", "[v]", "-map", "0:a?",
     "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-c:a", "copy", "-movflags", "+faststart",
     salida,

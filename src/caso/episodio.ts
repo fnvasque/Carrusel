@@ -223,6 +223,6 @@ export async function generarEpisodio(dirCaso: string, n: number): Promise<{ ree
   });
 
   const avisos: string[] = [];
-  const reel = await sinImagenesIA(() => renderReelCaso(dirCaso, borrador, imagenes, avisos, { nombre: `ep-${dos(n)}`, vocesArchivo, subtitulos: true, sinCta: true }));
+  const reel = await sinImagenesIA(() => renderReelCaso(dirCaso, borrador, imagenes, avisos, { nombre: `ep-${dos(n)}`, vocesArchivo, subtitulos: true, subtitulosAbajo: true, sinCta: true }));
   return { reel, avisos };
 }

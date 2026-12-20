@@ -6,7 +6,7 @@ import type { BaseSlideProps } from "./types.ts";
 import { theme } from "../theme.ts";
 
 export interface ClipProps extends BaseSlideProps {
-  /** Titular corto sobre el video (≤ 7 palabras). */
+  /** Titular corto sobre el video (≤ 7 palabras); se achica hasta caber en 2 líneas para no tapar el video. */
   title: string;
   /** Palabra(s) del titular a resaltar en lima. */
   highlight?: string;
@@ -29,7 +29,7 @@ export interface ClipProps extends BaseSlideProps {
  */
 export function Clip({ title, highlight, label, archivo, accent, format, ...base }: ClipProps) {
   const lime = accent ?? theme.colors.accent;
-  const size = fitDisplaySize(title, 150, { maxLines: 3, tight: true, keep: frasesNowrap(highlight) });
+  const size = fitDisplaySize(title, 150, { maxLines: 2, tight: true, keep: frasesNowrap(highlight) });
   return (
     <Frame format={format} {...base} oscuro>
       <div data-clip={archivo} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flex: 1, gap: 28, paddingTop: 120 }}>
