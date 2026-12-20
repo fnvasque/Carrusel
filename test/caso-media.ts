@@ -1,11 +1,14 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { checkAsync, done } from "./_check.ts";
 import { aprobar } from "../src/caso/aprobacion.ts";
 import { armarMusica, generarCaso, recortarClip } from "../src/caso/generar.ts";
 import { usarChromiumDeCache } from "../src/caso/chromium.ts";
+import { generarEpisodio, registrarVoz, vozPendiente } from "../src/caso/episodio.ts";
+import { aprobarTemporada } from "../src/caso/temporada.ts";
 
 /**
  * Render real del caso (npm run test:reel): fixture aprobada con un borrador de
@@ -146,6 +149,48 @@ await checkAsync("recortarClip con sonido y audio «clips»: el reel suena con e
     if (!s.audio) throw new Error("el reel salió sin audio");
     const v = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=duration", "-of", "csv=p=0", r.reel!], { encoding: "utf8" });
     if (Math.abs(Number(v.stdout.trim()) - s.duracion) > 0.3) throw new Error(`audio de ${v.stdout.trim()}s en un reel de ${s.duracion}s`);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+await checkAsync("generarEpisodio produce un reel con la voz de los archivos", async () => {
+  const d = mkdtempSync(join(tmpdir(), "caso-episodio-"));
+  try {
+    cpSync(join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/temporada"), d, { recursive: true });
+    writeFileSync(join(d, "historia.md"), "# Reporte con IA\n\n## Paso 1\n\nPedí la tabla primero.\n");
+    aprobar(d);
+    // El fixture ya cumple las reglas del episodio (Clip al inicio y al final, sin Cta,
+    // 50 a 90 palabras); sus escenas Clip usan clips/demo.mp4.
+    mkdirSync(join(d, "clips"));
+    ffmpeg(["-f", "lavfi", "-i", "testsrc=size=1080x1920:rate=30:duration=2", "-pix_fmt", "yuv420p", join(d, "clips", "demo.mp4")]);
+    aprobarTemporada(d);
+    // Un tono de 2 s por escena narrada, como si fuera la voz clonada.
+    const tono = join(d, "tono.mp3");
+    ffmpeg(["-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:a", "libmp3lame", tono]);
+    for (const p of vozPendiente(d, 1)) registrarVoz(d, 1, p.escena, p.hash, tono);
+    if (vozPendiente(d, 1).length) throw new Error("quedaron audios pendientes");
+
+    // renderReel anota en su línea de inicio si quema subtítulos y cuántas escenas anima.
+    const lineas: string[] = [];
+    const log = console.log;
+    console.log = (...xs: unknown[]) => { lineas.push(xs.map(String).join(" ")); log(...xs); };
+    let r: Awaited<ReturnType<typeof generarEpisodio>>;
+    try {
+      r = await generarEpisodio(d, 1);
+    } finally {
+      console.log = log;
+    }
+    const animando = lineas.find((x) => x.includes("Animando"));
+    if (!animando?.includes("con subtítulos")) throw new Error(`el episodio no pidió subtítulos: ${animando}`);
+    // 4 escenas del guion: sin el Cta que agregaría validateDraft.
+    if (!animando.includes("(4 escenas")) throw new Error(`el episodio no tiene 4 escenas: ${animando}`);
+    if (r.reel !== join(d, "salida", "ep-01", "reel.mp4")) throw new Error(`reel en ${r.reel}`);
+    if (!existsSync(r.reel) || statSync(r.reel).size === 0) throw new Error("reel.mp4 no existe o está vacío");
+    const pistas = spawnSync("ffprobe", ["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_type", "-of", "csv=p=0", r.reel], { encoding: "utf8" }).stdout.trim();
+    if (!pistas.includes("audio")) throw new Error("el reel del episodio no tiene pista de audio");
+    if (existsSync(join(d, "caso.pdf"))) throw new Error("generó el PDF (los episodios no lo llevan)");
+    if (readdirSync(join(d, "salida", "ep-01")).some((f) => f.endsWith(".png"))) throw new Error("generó láminas de carrusel");
   } finally {
     rmSync(d, { recursive: true, force: true });
   }

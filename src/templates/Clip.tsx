@@ -14,6 +14,8 @@ export interface ClipProps extends BaseSlideProps {
   label?: string;
   /** Nombre del clip (.mp4) en la caché del Mac; el calendario lo mezcla tras el render. */
   archivo: string;
+  /** Titular compacto (episodios de /caso): hasta 100 px y ≤ 2 líneas, para no tapar la pantalla del proyecto. */
+  compacto?: boolean;
 }
 
 /**
@@ -27,9 +29,9 @@ export interface ClipProps extends BaseSlideProps {
  * (el calendario oscurece el video bajo él) y la acción del clip se pide en la
  * mitad inferior del cuadro.
  */
-export function Clip({ title, highlight, label, archivo, accent, format, ...base }: ClipProps) {
+export function Clip({ title, highlight, label, archivo, accent, format, compacto, ...base }: ClipProps) {
   const lime = accent ?? theme.colors.accent;
-  const size = fitDisplaySize(title, 150, { maxLines: 3, tight: true, keep: frasesNowrap(highlight) });
+  const size = fitDisplaySize(title, compacto ? 100 : 150, { maxLines: compacto ? 2 : 3, tight: true, keep: frasesNowrap(highlight) });
   return (
     <Frame format={format} {...base} oscuro>
       <div data-clip={archivo} style={{ display: "flex", flexDirection: "column", justifyContent: "flex-start", flex: 1, gap: 28, paddingTop: 120 }}>

@@ -177,3 +177,22 @@ export async function narrarEscenas(textos: (string | undefined)[], voz: Voz = V
   for (const t of textos) out.push(t && t.trim() ? await sintetizar(t, voz) : undefined);
   return out;
 }
+
+/**
+ * Narraciones desde audios ya generados fuera del código (voz clonada): una por escena, en el
+ * mismo orden y largo que `textos`; `undefined` donde la escena no tiene texto (aunque haya
+ * archivo). Nunca sintetiza: si una escena con texto no trae audio, lanza. `duracion` se inyecta
+ * en los tests (por defecto `duracionAudio`, que usa ffprobe).
+ */
+export function narrarDesdeArchivos(
+  textos: (string | undefined)[],
+  archivos: (string | undefined)[],
+  duracion: (path: string) => number = duracionAudio,
+): (Narracion | undefined)[] {
+  return textos.map((t, i) => {
+    if (!t || !t.trim()) return undefined;
+    const path = archivos[i];
+    if (!path) throw new Error(`falta el audio de la escena ${i + 1}`);
+    return { path, segundos: duracion(path) };
+  });
+}

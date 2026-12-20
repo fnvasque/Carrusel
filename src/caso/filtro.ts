@@ -27,6 +27,8 @@ const RE_CLAVES: RegExp[] = [
   /sk-[A-Za-z0-9_-]{16,}/g,
   /ghp_\w{20,}/g,
   /github_pat_\w+/g,
+  /\bsbp_[0-9a-f]{20,}/g,
+  /\bsb_(?:secret|publishable)_[\w-]{16,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /\b[sr]k_(?:live|test)_\w{16,}/g,
   /AIza[0-9A-Za-z_-]{35,}/g,

@@ -85,7 +85,7 @@ Plantillas originales **Cover** / **Bullet** / **Quote** siguen disponibles.
 Props comunes a todas (en `src/templates/types.ts`): `background`, `fontFamily`,
 `color`, `accent`, y los elementos de marca que pinta `Frame`: `serie` (nombre de la serie en la cabecera,
 sale de la pieza del plan), `index`/`total` (`n/total` en serif cursiva en el pie), `source` (fuente al pie, en mono) y la
-firma de la cuenta (`@ia.punto.es`; con la línea «Te ayudo a partir con la IA en tu trabajo» solo en el Hook y en la story).
+firma de la cuenta (`@ia.punto.es`; con la línea «Sigue la serie: proyectos reales con IA» solo en el Hook y en la story).
 
 ### Reels con voz (narración)
 
@@ -570,6 +570,9 @@ valor (`control.historico`), así que el experimento puede abarcar todos los ree
 
 Convierte un proyecto hecho con Claude en una historia paso a paso para quien está aprendiendo,
 y luego en una guía PDF, un carrusel y un reel sin voz. No publica ni toca el calendario.
+**Temporadas** (desde el 2027-01-04, regla `series-proyectos`): un proyecto se cuenta en 4 a 6
+episodios narrados con la voz clonada (Higgsfield), con la demo en datos ficticios y cierre «Sigue
+la serie»; los pasos están en «Modo temporada» de `skills/caso/SKILL.md`. El planificador está pausado.
 
 **Instalar la skill** (una vez):
 
@@ -606,7 +609,7 @@ si el borrador trae datos sensibles, «Felipe», fondos `ai` o `hookVideo`, o ar
 
 Toma un video vertical ya terminado (de cualquier proyecto), lo revisa, escribe el caption,
 muestra portada, story, día y hora, y **solo con el OK de Felipe** lo programa como una pieza
-extra de la semana (nunca reemplaza una del planificador). Código en `src/publicar/`.
+de la semana (nunca reemplaza ni mueve una pieza que ya está en el plan). Código en `src/publicar/`.
 
 **Instalar la skill** (una vez):
 
@@ -622,8 +625,10 @@ caption → `programar --dry-run` → OK → `programar`. El comando se llama si
 npm --prefix ~/Documents/Claude/Carrusel-render run -s publicar -- revisar "/ruta/al/video.mp4" --transcribir
 ```
 
-Solo funciona en `Carrusel-render` después de que esta rama llegue a `main`. Solo acepta semanas
-que ya tienen `plan.json`.
+Solo funciona en `Carrusel-render` después de que esta rama llegue a `main`. Si la semana no tiene
+`plan.json`, `programar` lo crea con solo esa pieza, y los siguientes videos de la semana se suman a
+ese plan. Esa semana queda «ya planificada» para el planificador (paso 0 de
+`kb-plantilla/_calendario/INSTRUCCIONES.md`): si algún día se reactiva, la saltará.
 
 ## Tests
 

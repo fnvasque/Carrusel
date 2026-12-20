@@ -4,10 +4,10 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { conNarracion, NARRACION_MARGEN, reelTiming, segundosDeLectura, specTiming } from "../src/reel/timing.ts";
 import { tiemposDeLectura } from "../src/calendario/qa.ts";
-import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ } from "../src/reel/capture.ts";
+import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ, NIVEL_VOZ, PULIDO_VOZ } from "../src/reel/capture.ts";
 import { inicioVoces, VOZ_ENTRADA } from "../src/reel/renderReel.ts";
-import { parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
-import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
+import { narrarDesdeArchivos, parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
+import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
 import { Hook, Screen, Cta } from "../src/templates/index.ts";
 import { applyBrandStyle } from "../src/render/background.ts";
 import { REEL_SAFE_BOTTOM, SUBTITULO_RESERVA, contentHeight, subtituloReserve } from "../src/templates/layout.ts";
@@ -129,6 +129,10 @@ check("tiemposTrozos: continuos, proporcionales al texto, desde el inicio de la 
   assert.equal(tt[1].hasta, tt[2].at);
   assert.equal(tt[2].hasta, +(0.2 + 4.0 + SUBTITULO_COLA).toFixed(3));
   assert.ok(tt[0].hasta - tt[0].at > tt[1].hasta - tt[1].at, "el trozo más largo dura más");
+  // La cola del último trozo no pasa del tope (el fin del reel): si no, la animación dura más que el reel.
+  const topado = tiemposTrozos(["Este aviso lo manda ChatGPT solo, cada mes.", "Ya."], 0.2, 4.0, 4.25);
+  assert.equal(topado[1].hasta, 4.25);
+  assert.equal(tiemposTrozos(["Ya."], 0.2, 1.0, 9)[0].hasta, +(0.2 + 1.0 + SUBTITULO_COLA).toFixed(3), "un tope holgado no cambia nada");
   assert.deepEqual(tiemposTrozos([], 0, 1), []);
   assert.throws(() => tiemposTrozos(["a"], -1, 1), /inválidos/);
   assert.throws(() => tiemposTrozos(["a"], 0, 0), /inválidos/);
@@ -180,6 +184,16 @@ await checkAsync("buildReelPage: sin `subtitulos` no pinta data-subtitulo (la vo
   assert.equal((encendido.match(/data-subtitulo=""/g) ?? []).length, 2, "una por escena narrada");
 });
 
+await checkAsync("buildReelPage: el subtítulo de la voz que termina con el reel no se apaga después del final", async () => {
+  // Reel que termina en una escena narrada (como un episodio, que no lleva Cta) y cuya voz llega al final.
+  const sinCta = { ...spec, slides: spec.slides.slice(0, 2), defaults: { ...spec.defaults, subtitulos: true } };
+  const t = specTiming(sinCta);
+  const html = await buildReelPage(sinCta, t, { voces: [undefined, { start: t.total - 1, segundos: 1 }] });
+  const hastas = [...html.matchAll(/data-sub-hasta="([\d.]+)"/g)].map((m) => Number(m[1]));
+  assert.ok(hastas.length > 0, "hay trozos con tiempos");
+  assert.ok(hastas.every((h) => h <= t.total), `ningún trozo pasa de ${t.total} s: ${hastas.join(", ")}`);
+});
+
 check("Hook en reel: no pinta la tarjeta de resultado (la respuesta va en la escena 2); en post sí", () => {
   const props = { title: "Que tu gerente no vea una cifra inventada", highlight: "cifra inventada", app: "Claude", modo: "respuesta" as const, resultado: "Revisé las 6 cifras: 5 están en tu planilla." };
   const reel = renderToStaticMarkup(createElement(Hook, { ...props, format: "reel" }));
@@ -211,5 +225,39 @@ check("applyBrandStyle: el fondo IA pide papel gris cálido claro, no el casi ne
   assert.equal(applyBrandStyle("escritorio", false), "escritorio");
 });
 
-await done();
+check("narrarDesdeArchivos usa el archivo y su duración", () => {
+  const r = narrarDesdeArchivos(["hola mundo", undefined], ["/x/a.mp3", "/x/b.mp3"], () => 2.5);
+  assert.deepEqual(r, [{ path: "/x/a.mp3", segundos: 2.5 }, undefined]);
+});
 
+check("narrarDesdeArchivos lanza si falta el audio de una escena narrada", () => {
+  assert.throws(() => narrarDesdeArchivos([undefined, "texto"], [undefined, undefined], () => 1), /falta el audio de la escena 2/);
+});
+
+check("ffmpegArgs: cada voz entra y sale con fundido corto; la mezcla de solo voces queda a −14 LUFS", () => {
+  const t = reelTiming([4, 5], 0.3, "gancho");
+  const fc = (a: string[]) => a[a.indexOf("-filter_complex") + 1];
+  const mezcla = fc(ffmpegArgs(t, "out.mp4", undefined, [{ path: "v0.wav", start: 0.2 }, { path: "v1.wav", start: 4 }]));
+  assert.equal(mezcla.split(PULIDO_VOZ).length - 1, 2, "una vez por voz");
+  assert.ok(mezcla.includes(`${PULIDO_VOZ},volume=${GANANCIA_VOZ},adelay=200:all=1[v0]`), "el pulido va antes de colocar la voz");
+  assert.ok(/afade=t=in:d=0\.015/.test(PULIDO_VOZ) && /areverse,afade=t=in:d=0\.08,areverse/.test(PULIDO_VOZ), "15 ms de entrada, 80 ms de salida");
+  assert.ok(mezcla.includes(`normalize=0,${NIVEL_VOZ},apad`), "nivel tras la mezcla");
+  assert.ok(NIVEL_VOZ.includes("I=-14") && NIVEL_VOZ.includes("aresample=48000"));
+  // Con música no hay loudnorm (subiría la música en las pausas), pero las voces sí se pulen.
+  const conMusica = fc(ffmpegArgs(t, "out.mp4", "m.mp3", [{ path: "v0.wav", start: 0.2 }]));
+  assert.ok(!conMusica.includes("loudnorm") && conMusica.includes(PULIDO_VOZ));
+  // Sin voces, la música sigue tal cual: ni pulido ni loudnorm.
+  const solo = ffmpegArgs(t, "out.mp4", "m.mp3").join(" ");
+  assert.ok(!solo.includes("loudnorm") && !solo.includes("areverse"));
+});
+
+check("subtitulo: con base «abajo» la píldora baja a SUBTITULO_BOTTOM_ABAJO (episodios)", () => {
+  assert.ok(SUBTITULO_BOTTOM_ABAJO < SUBTITULO_BOTTOM);
+  assert.ok(subtitulo("Hola a todos", undefined, undefined, Infinity, SUBTITULO_BOTTOM_ABAJO).includes(`bottom:${SUBTITULO_BOTTOM_ABAJO}px`));
+  assert.ok(subtitulo("Hola a todos").includes(`bottom:${SUBTITULO_BOTTOM}px`), "por defecto, la de siempre");
+  assert.ok(SUBTITULO_SIZE_ABAJO < SUBTITULO_SIZE, "abajo, letra más chica");
+  const abajo = subtitulo("Hola a todos", undefined, undefined, Infinity, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO);
+  assert.ok(abajo.includes(`font-size:${SUBTITULO_SIZE_ABAJO}px`) && abajo.includes(`height:${Math.round(SUBTITULO_SIZE_ABAJO * 1.2 * 2)}px`));
+});
+
+await done();

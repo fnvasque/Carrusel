@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { tmpdir } from "node:os";
 import { symlinkSync } from "node:fs";
 import { join } from "node:path";
-import { commitYVerificar, deshacerCommit, exigirDirRender, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
+import { commitYVerificar, deshacerCommit, exigirDirRender, planVacio, problemasEpisodio, programar, subidaDe, type DepsProgramar } from "../src/publicar/programar.ts";
 import { leerManifiesto } from "../src/calendario/render.ts";
 import { piezasCercanas, proximoHueco, resolverCuando, semanaDe } from "../src/publicar/hueco.ts";
 import type { Pieza, Plan } from "../src/calendario/plan.ts";
@@ -254,17 +254,62 @@ await checkAsync("programar: dryRun no escribe nada ni llama a commit/render", a
   igual(e.orden, ["pull"]);
 });
 
-await checkAsync("programar: semana sin plan.json → «aún no tiene plan»", async () => {
+await checkAsync("planVacio: pasa PlanSchema con experimento null y sin piezas", async () => {
+  const p = PlanSchema.parse(planVacio("2026-11-09"));
+  igual([p.semana, p.zona, p.piezas.length], ["2026-11-09", "America/Santiago", 0]);
+  igual(p.experimento, { variable: null, motivo: "series-proyectos: semana sin planificador" });
+});
+
+await checkAsync("programar crea plan.json si la semana no lo tiene", async () => {
   const e = entorno();
-  await rechaza(programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps), "la semana 2026-11-09 aún no tiene plan");
-  igual(e.orden, ["pull"]);
+  const r = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps);
+  igual([r.programada, r.semana], [true, "2026-11-09"]);
+  const plan = PlanSchema.parse(planDe(e, "2026-11-09"));
+  igual(plan.piezas.length, 1);
+  igual((plan.experimento as { variable: unknown }).variable, null);
+  parseBorrador(readFileSync(join(e.kb, "_calendario", "2026-11-09", `${r.id}.json`), "utf8"));
+});
+
+await checkAsync("el segundo episodio se suma al plan creado por el primero", async () => {
+  const e = entorno();
+  const a = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00", hook: "Episodio uno del caso" }, e.deps);
+  const b = await programar({ video: e.video, ...ARGS, cuando: "2026-11-13 10:00", hook: "Episodio dos del caso" }, e.deps);
+  igual(planDe(e, "2026-11-09").piezas.map((p) => p.id).sort(), [a.id, b.id].sort());
+});
+
+await checkAsync("dry-run sin plan no escribe nada", async () => {
+  const e = entorno();
+  const r = await programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00", dryRun: true }, e.deps);
+  igual(r.programada, false);
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09", "plan.json")), false);
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09")), false);
+  igual(existsSync(join(e.outRoot, "2026-11-09")), false);
+});
+
+await checkAsync("plan.json existente que no parsea sigue fallando y no se sobrescribe", async () => {
+  const e = entorno();
+  const ruta = join(e.kb, "_calendario", "2026-11-02", "plan.json");
+  writeFileSync(ruta, "{ roto");
+  await rechaza(programar({ video: e.video, ...ARGS }, e.deps), "JSON");
+  igual(readFileSync(ruta, "utf8"), "{ roto");
+});
+
+await checkAsync("si el commit falla con plan recién creado, no queda plan.json huérfano", async () => {
+  const e = entorno({ commit: async () => { throw new Error("falló el commit"); }, deshacer: async () => "nada" });
+  await rechaza(programar({ video: e.video, ...ARGS, cuando: "2026-11-12 10:00" }, e.deps), "falló el commit");
+  igual(existsSync(join(e.kb, "_calendario", "2026-11-09", "plan.json")), false);
+  igual(readdirSync(join(e.kb, "_calendario")).includes("2026-11-09"), false);
 });
 
 await checkAsync("programar: la semana sale del día resuelto («ahora» que cruza a lunes), no de hoy", async () => {
   // Domingo 23:50 en Chile → el hueco es lunes 00:30 de la semana siguiente.
   const cruza = new Date("2026-11-09T02:50:00Z");
   const sin = entorno({ semanas: ["2026-11-02"], ahora: cruza });
-  await rechaza(programar({ video: sin.video, ...ARGS, cuando: "ahora" }, sin.deps), "2026-11-09 aún no tiene plan");
+  // Sin plan en la semana destino: se crea ahí (2026-11-09), no en la semana de hoy.
+  const rs = await programar({ video: sin.video, ...ARGS, cuando: "ahora" }, sin.deps);
+  igual([rs.semana, rs.dia, rs.hora], ["2026-11-09", "2026-11-09", "00:30"]);
+  igual(planDe(sin, "2026-11-09").piezas.length, 1);
+  igual(planDe(sin, "2026-11-02").piezas.length, 1);
   const con = entorno({ semanas: ["2026-11-02", "2026-11-09"], ahora: cruza });
   const r = await programar({ video: con.video, ...ARGS, cuando: "ahora" }, con.deps);
   igual([r.semana, r.dia, r.hora], ["2026-11-09", "2026-11-09", "00:30"]);
@@ -515,6 +560,60 @@ await checkAsync("programar: «No pude deshacer» advierte que el render horario
   await rechaza(programar({ video: e.video, ...ARGS }, e.deps), "Si no haces nada, el render horario la subirá y se publicará");
 });
 
+await checkAsync("programar: episodio de /caso sin «voz generada con IA» en el caption falla antes de escribir nada", async () => {
+  const e = entorno();
+  const ep = join(e.outRoot, "..", "proyecto", "caso", "salida", "ep-02", "reel.mp4");
+  mkdirSync(join(ep, ".."), { recursive: true });
+  writeFileSync(ep, "video de mentira");
+  const planAntes = readFileSync(join(e.kb, "_calendario", "2026-11-02", "plan.json"), "utf8");
+  await rechaza(programar({ video: ep, ...ARGS }, e.deps), "voz generada con IA");
+  igual(e.orden, []);
+  igual(e.eventos, []);
+  igual(readdirSync(e.outRoot), []);
+  igual(readFileSync(join(e.kb, "_calendario", "2026-11-02", "plan.json"), "utf8"), planAntes);
+  // También en simulacro.
+  await rechaza(programar({ video: ep, ...ARGS, dryRun: true }, e.deps), "voz generada con IA");
+  // Con el aviso pero sin origen.json (no salió de generar-episodio con la temporada aprobada), tampoco:
+  // desde la revisión de la PR #85 un reel viejo o ajeno en salida/ep-NN no se programa.
+  await rechaza(programar({ video: ep, ...ARGS, caption: "Episodio 2 de la serie. Esta pieza usa voz generada con IA." }, e.deps), "origen.json");
+  igual(e.orden, []);
+  igual(readdirSync(e.outRoot), []);
+});
+
+check("problemasCaption: rechaza enlaces, correos y rutas (solo el tipo, nunca el valor)", () => {
+  const p = problemasCaption("Mira el anterior en https://www.instagram.com/reel/ABC123 #ia");
+  igual(p.length, 1);
+  if (!p[0].includes("enlace") || p[0].includes("ABC123")) throw new Error(p[0]);
+  igual(problemasCaption("Escríbeme a alguien@ejemplo.cl").length, 1);
+  igual(problemasCaption("Episodio 1 de 4. Los anteriores están en el perfil. La narración usa voz generada con IA. @ia.punto.es #ia #claude"), []);
+});
+
+check("problemasEpisodio: solo los reels caso/salida/ep-NN/reel.mp4 exigen el aviso de voz", () => {
+  igual(problemasEpisodio("/p/caso/salida/ep-01/reel.mp4", "Hola").length, 1);
+  igual(problemasEpisodio("/p/caso/salida/ep-01/reel.mp4", "Usa voz generada con IA."), []);
+  igual(problemasEpisodio("/p/caso/salida/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/otro/salida/ep-01/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/caso/salida/ep-1/reel.mp4", "Hola"), []);
+  igual(problemasEpisodio("/p/video.mp4", "Hola"), []);
+});
+
+await checkAsync("programar: «No pude deshacer todo» con plan creado en esta corrida pide rm, no git checkout", async () => {
+  // Semana sin plan (el plan lo crea esta corrida) y el índice de git no se puede limpiar.
+  const e = entorno({ semanas: [], commit: async () => { throw new Error("git commit falló"); }, deshacer: async () => "nada" });
+  e.deps.desindexar = async () => { throw new Error("index.lock"); };
+  let msg = "";
+  try { await programar({ video: e.video, ...ARGS }, e.deps); } catch (x) { msg = (x as Error).message; }
+  if (!msg.includes("No pude deshacer todo")) throw new Error(`otro error: ${msg}`);
+  if (!msg.includes("rm _calendario/2026-11-02/plan.json")) throw new Error(`sin rm del plan: ${msg}`);
+  if (msg.includes("git checkout --")) throw new Error(`pide git checkout de un plan que no está en git: ${msg}`);
+  // Con plan previo sigue siendo git checkout.
+  const p = entorno({ commit: async () => { throw new Error("git commit falló"); }, deshacer: async () => "nada" });
+  p.deps.desindexar = async () => { throw new Error("index.lock"); };
+  msg = "";
+  try { await programar({ video: p.video, ...ARGS }, p.deps); } catch (x) { msg = (x as Error).message; }
+  if (!msg.includes("git checkout -- _calendario/2026-11-02/plan.json")) throw new Error(`sin git checkout: ${msg}`);
+});
+
 check("problemasCaption: vacío o con el nombre de Felipe da error (M5)", () => {
   igual(problemasCaption("").length, 1);
   igual(problemasCaption("  \n ").length, 1);
@@ -522,7 +621,7 @@ check("problemasCaption: vacío o con el nombre de Felipe da error (M5)", () => 
   igual(problemasCaption("por FELIPE").length, 1);
   igual(problemasCaption("Felipe Vásquez").length, 1);
   igual(problemasCaption("Vasquez enseña").length, 1);
-  igual(problemasCaption("Te ayudo a partir. @ia.punto.es #ia"), []);
+  igual(problemasCaption("Sigue la serie. @ia.punto.es #ia"), []);
   igual(problemasCaption("Los felipes del barrio"), []);
 });
 

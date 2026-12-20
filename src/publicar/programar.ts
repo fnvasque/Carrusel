@@ -1,4 +1,4 @@
-import { copyFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { homedir } from "node:os";
@@ -9,6 +9,7 @@ import { localParts } from "../calendario/time.ts";
 import { resolverCuando, piezasCercanas, semanaDe } from "./hueco.ts";
 import { armarPieza, borradorDe, idDe, insertarPieza, problemasCaption } from "./pieza.ts";
 import { problemasVideo, type extraerCuadros, type inspeccionarVideo } from "./video.ts";
+import { EPISODIO_CASO, problemasOrigenEpisodio } from "../caso/origen.ts";
 
 export interface DepsProgramar {
   outRoot: string;
@@ -77,6 +78,29 @@ export function exigirDirRender(cwd: string, renderDir: string | undefined, cual
 
 const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/;
 
+const AVISO_VOZ = "voz generada con IA";
+
+/**
+ * Un episodio de una serie de /caso va narrado con la voz clonada: su caption debe decir
+ * literalmente «voz generada con IA» (el de temporada.json lo trae). Vacío = está bien.
+ */
+export function problemasEpisodio(video: string, caption: string): string[] {
+  if (!EPISODIO_CASO.test(resolve(video))) return [];
+  return caption.includes(AVISO_VOZ)
+    ? []
+    : [`el video es un episodio de /caso (voz clonada): el caption debe decir «${AVISO_VOZ}»; usa el caption del episodio en temporada.json`];
+}
+
+/** Plan de una semana sin planificador: solo existe para alojar las piezas programadas a mano. */
+export function planVacio(semana: string): Plan {
+  return PlanSchema.parse({
+    semana,
+    zona: "America/Santiago",
+    experimento: { variable: null, motivo: "series-proyectos: semana sin planificador" },
+    piezas: [],
+  });
+}
+
 /** Escritura atómica: archivo temporal hermano y `rename`. */
 async function escribirAtomico(ruta: string, texto: string): Promise<void> {
   const tmp = `${ruta}.tmp-${process.pid}`;
@@ -95,6 +119,9 @@ export async function programar(
 ): Promise<ResultadoProgramar> {
   // El candado cubre pull, escritura y commit (el render horario comparte el clon). Se suelta
   // ANTES del render: `calendario:render` toma el mismo candado y saldría en silencio.
+  // Antes de todo (candado, pull, escrituras): un episodio sin el aviso de voz no sigue.
+  const deEpisodio = [...problemasEpisodio(o.video, o.caption), ...problemasOrigenEpisodio(o.video)];
+  if (deEpisodio.length) throw new Error(deEpisodio.join("; "));
   let soltar: (() => Promise<void>) | undefined;
   if (!o.dryRun) {
     soltar = await d.candado();
@@ -126,13 +153,16 @@ async function programarBloqueado(
   const semana = semanaDe(dia);
   const dirSemana = join(d.kbCalendario, "_calendario", semana);
   const rutaPlan = join(dirSemana, "plan.json");
-  let planTexto: string;
+  // Solo ENOENT crea un plan vacío; cualquier otro error de lectura o un plan ilegible sigue fallando.
+  let planTexto: string | undefined;
   try {
     planTexto = await readFile(rutaPlan, "utf8");
-  } catch {
-    throw new Error(`la semana ${semana} aún no tiene plan`);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
   }
-  const plan: Plan = PlanSchema.parse(JSON.parse(planTexto));
+  const planCreado = planTexto === undefined;
+  const dirExistia = existsSync(dirSemana);
+  const plan: Plan = planCreado ? planVacio(semana) : PlanSchema.parse(JSON.parse(planTexto as string));
 
   // 3. Validar caption, video e id.
   if (o.id === undefined && !/[\p{L}\p{N}]/u.test(o.hook)) throw new Error("el hook necesita letras o números (o pasa --id)");
@@ -194,6 +224,7 @@ async function programarBloqueado(
   const msg = `calendario ${semana}: ${id} (publicar, hecha a mano)`;
   let paso: "escribir" | "commit" = "escribir";
   try {
+    await mkdir(dirSemana, { recursive: true });
     await escribirAtomico(rutaBorrador, `${JSON.stringify(borradorDe(id, o.hook), null, 2)}\n`);
     await escribirAtomico(rutaPlan, textoNuevo);
     // 7. Commit: lanza si el plan no llegó a la base.
@@ -232,16 +263,23 @@ async function programarBloqueado(
     }
     try {
       // Solo se restaura el plan si sigue siendo el nuestro (un reset o un rebase pudo cambiarlo).
-      if ((await readFile(rutaPlan, "utf8").catch(() => undefined)) === textoNuevo) await escribirAtomico(rutaPlan, planTexto);
+      if ((await readFile(rutaPlan, "utf8").catch(() => undefined)) === textoNuevo) {
+        if (planTexto === undefined) await rm(rutaPlan, { force: true });
+        else await escribirAtomico(rutaPlan, planTexto);
+      }
     } catch (e2) {
       quedo.push(`la pieza en ${rutaPlan} (${e2 instanceof Error ? e2.message : e2})`);
     }
     await rm(rutaBorrador, { force: true }).catch(() => quedo.push(`el borrador ${rutaBorrador}`));
     await rm(carpeta, { recursive: true, force: true }).catch(() => quedo.push(`la carpeta ${carpeta}`));
+    // Si la carpeta de la semana la creamos nosotros y quedó vacía, se quita (rmdir no borra si hay algo).
+    if (!dirExistia) await rmdir(dirSemana).catch(() => undefined);
     if (!quedo.length) throw new Error(`${causa}. No quedó nada programado; puedes reintentar.`);
     throw new Error(
       `${causa}. No pude deshacer todo; quedó: ${quedo.join("; ")}. Para limpiar, en ${d.kbCalendario}: ` +
-        `git reset --keep @{u} (si hay un commit local «${msg}» ahead), git checkout -- _calendario/${semana}/plan.json, ` +
+        `git reset --keep @{u} (si hay un commit local «${msg}» ahead), ` +
+        // Un plan creado en esta corrida no está en git: no hay versión a la que volver, se borra.
+        (planCreado ? `rm _calendario/${semana}/plan.json, ` : `git checkout -- _calendario/${semana}/plan.json, `) +
         `rm _calendario/${semana}/${pieza.borrador}; y borra ${carpeta}.`,
     );
   }

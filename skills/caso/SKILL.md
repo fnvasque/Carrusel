@@ -1,12 +1,14 @@
 ---
 name: caso
-description: Use when Felipe escribe «/caso», «cuenta cómo hice…», «arma el caso de este proyecto» o pide convertir un proyecto hecho con Claude en una historia paso a paso (PDF, carrusel y reel sin voz, con la música del proyecto si la hay) para @ia.punto.es.
+description: Use when Felipe escribe «/caso», «cuenta cómo hice…», «arma el caso de este proyecto» o pide convertir un proyecto hecho con Claude en una historia paso a paso (PDF, carrusel y reel sin voz, con la música del proyecto si la hay) o en una temporada de episodios narrados con la voz clonada para @ia.punto.es.
 ---
 
 # /caso — contar cómo se hizo un proyecto
 
 Convierte las conversaciones de Claude de un proyecto en una historia paso a paso que alguien
-que está aprendiendo pueda seguir, y después en un PDF, un carrusel y un reel sin voz. Todo
+que está aprendiendo pueda seguir, y después en un PDF, un carrusel y un reel sin voz. Con el
+**modo temporada** (más abajo), la historia se corta en 4 a 6 episodios narrados con la voz
+clonada. Todo
 queda en `<proyecto>/caso/` (ignorada por git). **Nunca publica ni toca el calendario.**
 
 Todos los comandos se llaman así (la ruta del proyecto siempre absoluta):
@@ -25,7 +27,7 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
 - Nunca copies salidas de herramientas (resultados de comandos, archivos leídos) a la historia
   ni a los resúmenes. Los prompts sí, sin nombres, rutas ni datos.
 - Sin rutas, correos, teléfonos, RUT, claves ni enlaces privados.
-- La pieza firma como **@ia.punto.es** con «Te ayudo a partir…»; **nunca con el nombre Felipe**.
+- La pieza firma como **@ia.punto.es** con «Sigue la serie: proyectos reales con IA»; **nunca con el nombre Felipe**.
 - Nada de esto se commitea en el repo Carrusel.
 
 ## Flujo
@@ -79,9 +81,11 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
      escena `Clip`.
    - Si el reel muestra video del proyecto: `clip "<proyecto>" "<video>" <desde> <hasta> <nombre>`
      y una escena `Clip` con `"archivo": "<nombre>.mp4"`.
-   - Cierre con `Cta`: `"handle": "@ia.punto.es"` y `"reason": "Te ayudo a partir con la IA en tu
-     trabajo"`. Ningún texto dice «Felipe».
-   - El reel es **sin voz** (no pongas `narracion`).
+   - Cierre con `Cta`: `"handle": "@ia.punto.es"` y `"reason": "Sigue la serie: proyectos reales con IA"`.
+     Los episodios de una temporada **no** llevan Cta (ver el modo temporada). Ningún texto dice
+     «Felipe».
+   - El reel es **sin voz** (no pongas `narracion`). Los episodios de una temporada sí llevan
+     voz: eso va en el modo temporada.
    - **Proyectos de video: el reel es casi todo video.** Si el proyecto es un video (con su
      canción), arma el reel con escenas `Clip` que llevan el texto de cada paso encima (`title` y
      `label`; **sin `highlight`**: el subrayado lima sobre el video molesta) y cierra con `Cta`. Si
@@ -116,6 +120,112 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
    historia no cubre lo que dicen o muestran las piezas generadas. Si pide cambios, edita
    `borrador.json` y vuelve a correr `generar`; nada se da por listo hasta que él lo diga.
 
+## Modo temporada
+
+Una temporada cuenta un proyecto en **4 a 6 episodios** de 20 a 30 s, narrados con la voz
+clonada de Felipe. **Cada episodio se entiende solo**: quien lo ve no vio el anterior. Los
+pasos 1 a 5 del flujo de arriba son iguales: primero se aprueba la historia. Después, en este orden:
+
+**Modelo de voz: `text2speech_v2` con `variant: "elevenlabs"`.** Felipe lo eligió en la prueba
+de voz del 2026-12-18 (suena más a él que `seed_audio`). Clon: «ia.punto.es»
+(`voice_type: "element"`, `voice_id: "4a95145d-5554-4269-99f5-47b24946f104"`). La muestra
+actual suena algo plana; si Felipe graba una más animada, el clon nuevo reemplaza este id.
+Para más energía, escribe la narración como se habla en un reel: frases cortas, preguntas y
+exclamaciones.
+
+1. **Escribir la temporada.** Con la historia aprobada, escribe `caso/temporada.json` y un
+   guion por episodio en `caso/episodios/ep-NN.json` (`ep-01.json`, `ep-02.json`…).
+   - `temporada.json`: `serie` (nombre corto, hasta 40 caracteres) y `episodios`. Cada episodio
+     lleva `n` (1, 2, 3…), `momento`, `gancho` (el gancho visual de la escena 1, que se entiende solo),
+     `caption` y `borrador` (`ep-NN.json`).
+   - Los momentos van en este orden: `problema-y-resultado`, `primer-intento`,
+     `lo-que-se-rompio`, `el-giro`, `lo-que-quedo`. El primero y el último van una sola vez:
+     el primero abre la temporada y el último la cierra.
+   - Cada `ep-NN.json` es un borrador con el mismo formato que `borrador.json`. El guion va en la
+     `narracion` de cada escena: de 3 a 24 palabras por escena y **de 50 a 90 palabras en todo
+     el episodio** (20 a 30 s; la puerta lo exige).
+   - **Escena 1: un `Clip` con el gancho visual** (el resultado o el problema, no un título) y
+     texto grande que se entienda sin audio. Lleva el rótulo `<serie> · N/total` chico en su
+     `label` (por ejemplo «Construí un bot · 2/5»). La puerta exige que la escena 1 sea `Clip`.
+   - **Una lección práctica por episodio**, con el pedido a Claude visible en pantalla (por
+     ejemplo una escena `Prompt` con el pedido tal cual).
+   - **Sin `Cta`** (la puerta lo rechaza). **La última escena es un `Clip`**: vuelve a lo visual
+     para que el final empalme con el inicio (loop).
+   - Los episodios salen con subtítulos quemados siempre: escribe la narración para leerse
+     también.
+   - El video **nunca** lleva fechas ni días («el viernes», «4 de enero»). Ningún texto dice
+     «Felipe».
+   - Un episodio **no** usa `"audio": "clips"`: taparía la voz.
+   - **Forma que aprobó Felipe en el piloto (Finflow, 2026-12-19)**, sobre todo para el
+     episodio 1: (1) `Clip` con el dolor y el resultado, y el gancho «te enseño a hacerlo»
+     (titular corto, ≤ 7 palabras); (2) `Step` con los dolores concretos que tenía antes;
+     (3) `Step` con cómo partió (la primera herramienta y por qué la rehízo con Claude);
+     (4) `Clip` «así quedó»; (5) `Clip` final con una **mini demo** que recorre las secciones
+     de la app y anuncia el próximo episodio. La app se graba en su tema oscuro (en Finflow,
+     Noir) y el borrador lleva `"pace": "rapido"`.
+
+2. **Aprobar los guiones.** Muéstrale a Felipe **todos los guiones de una vez** (la narración de
+   cada escena, el gancho y el caption de cada episodio). Solo si responde **«apruebo»** o
+   **«aprobada»** corre `aprobar-temporada`. Cualquier otra respuesta no es aprobación. Si
+   `aprobar-temporada` da motivos, corrígelos y vuelve a mostrarle los guiones. Si cambias
+   `temporada.json` o cualquier guion después, la aprobación caduca: hay que aprobar de nuevo.
+
+3. **Voz (cuesta créditos de Higgsfield).**
+   - Corre `list_voices` y busca el clon de Felipe (`voice_type: "element"`). Anota su id.
+   - `voz-pendiente` y `voz` solo corren con la temporada **aprobada** tal como está: si no, se
+     detienen con un error (vuelve al paso 2).
+   - Por cada episodio, corre `voz-pendiente <n>`. Devuelve un JSON con `escena`, `texto`, `hash`
+     (12 caracteres) y `archivo` (ruta absoluta) de cada escena que aún no tiene audio.
+   - Por cada escena pendiente, corre `estimate_audio_cost` con su texto.
+   - **Muéstrale a Felipe el total estimado de toda la temporada y espera su OK.** No llames a
+     `generate_audio` antes de ese OK.
+   - Con el OK, por cada escena: `generate_audio` con el modelo que Felipe eligió (ver arriba),
+     `voice_type: "element"` y el id del clon. Descarga el audio con `curl` a la carpeta
+     temporal (el scratchpad) y regístralo con `voz <n> <escena> <hash> "<mp3>"`, con el `hash`
+     que dio `voz-pendiente` para **ese mismo texto** (el que le pasaste a `generate_audio`). Si
+     `voz` dice que el audio no es del texto actual, el guion cambió después de pedir la voz: ese
+     audio no sirve; vuelve a correr `voz-pendiente`.
+   - **Antes de registrar, revisa que el audio termine en silencio**: los audios de
+     Higgsfield a veces vienen cortados al final (pasó con frases de ~7 s). Mide el volumen
+     de los últimos 0,6 s (`ffmpeg … -af "areverse,atrim=0:0.6,areverse,asetnsamples=2205,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level"`):
+     debe bajar a silencio (≲ −50 dB). Si viene cortado, **avísale a Felipe antes de volver a
+     gastar**: repetir la misma frase no sirvió (3 intentos). Lo que funcionó fue generar solo
+     la última frase y empalmarla con `ffmpeg` en la pausa anterior del audio que ya estaba.
+     El empalme se registra con el `hash` del texto completo de la escena. Las cotizaciones
+     vencen a las 2 horas: si vencieron, manda los mismos parámetros.
+   - Si Higgsfield falla o no quedan créditos: **detente y avísale a Felipe.** **Nunca** uses
+     Kokoro ni otra voz como respaldo: una voz distinta rompe la serie.
+   - Si cambia el texto de una escena, su audio queda viejo: `voz-pendiente` la vuelve a listar.
+     Regenerar el audio de una escena nueva o cambiada **vuelve a costar**: corre de nuevo
+     `estimate_audio_cost`, muéstrale a Felipe el costo y **espera su OK** antes de
+     `generate_audio`. El OK anterior no cubre audios nuevos.
+
+4. **Generar los episodios.** Corre `generar-episodio <n>` por cada episodio. Sale en
+   `caso/salida/ep-NN/reel.mp4`. Si la puerta da motivos, corrígelos y repite. Muéstrale a
+   Felipe cada reel y sus avisos: **Felipe mira cada reel** antes de usarlo.
+
+5. **Material de pantalla.** Lo que se ve sale de la app corriendo **en local con datos
+   ficticios**, nunca con datos reales. En Finflow: `scripts/demo-video/seed-demo.mjs` contra
+   Supabase local. **Un clip nuevo por episodio**, grabado en local con datos ficticios: no
+   recicles la misma demo en varios episodios. Graba la pantalla y recorta cada momento con
+   `clip`. Revisa cada clip:
+   **sin nombres, correos, bancos ni montos reales, y sin socios por nombre.** Lo que ya no se
+   puede mostrar funcionando se cuenta con lo que haya (capturas revisadas, el código o el chat
+   con la IA); nunca se recrea como si fuera real.
+
+6. **Caption de cada episodio** (va en el `caption` de `temporada.json`):
+   - un gancho al inicio;
+   - **`Episodio N de M`** literal (M = total de episodios; la puerta lo exige);
+   - «los episodios anteriores están en el perfil», **sin enlaces** (la puerta y /publicar
+     rechazan enlaces, rutas, correos y claves en el caption);
+   - la fecha del episodio siguiente (solo en el caption, nunca en el video);
+   - la frase **`voz generada con IA`** (la puerta la exige);
+   - los hashtags base;
+   - una frase que invite a enviarlo a quien le sirva.
+   Para programar cada episodio se usa `/publicar` desde `Carrusel-render`. Si la fecha del
+   siguiente cambia después de aprobar, cámbiala solo en el caption que le pasas a `/publicar`:
+   editar `temporada.json` haría caducar la aprobación.
+
 ## Comandos
 
 | Comando | Qué hace |
@@ -129,3 +239,7 @@ Si las conversaciones están en otra carpeta (por ejemplo la carpeta madre), agr
 | `musica <proyecto> <audio> <nombre> <desde-hasta…>` | Une tramos de una canción en `caso/clips/<nombre>.m4a`, con fundidos cortos |
 | `aprobar <proyecto>` | Aprueba `caso/historia.md` (solo tras el «apruebo» o «aprobada» de Felipe) |
 | `generar <proyecto> [--solo-pdf]` | Genera `caso/caso.pdf`, el carrusel y el reel en `caso/salida/` |
+| `aprobar-temporada <proyecto>` | Revisa y aprueba `caso/temporada.json` y los guiones de `episodios/` (solo tras el «apruebo» o «aprobada» de Felipe) |
+| `voz-pendiente <proyecto> <n>` | JSON con las escenas del episodio `n` sin audio al día: `escena`, `texto`, `hash` y `archivo` (exige la temporada aprobada) |
+| `voz <proyecto> <n> <escena> <hash> <mp3>` | Registra el audio de una escena en `caso/voz/`; `hash` es el de `voz-pendiente` para el texto con que se generó el audio (exige la temporada aprobada) |
+| `generar-episodio <proyecto> <n>` | Genera `caso/salida/ep-NN/reel.mp4` con la voz de `caso/voz/` |

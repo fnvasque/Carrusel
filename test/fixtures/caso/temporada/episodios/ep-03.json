@@ -1,0 +1,38 @@
+{
+  "name": "Reporte con IA, episodio 3",
+  "pillar": "trabajo",
+  "slides": [
+    {
+      "template": "Clip",
+      "props": {
+        "title": "Aquí se rompió todo",
+        "archivo": "demo.mp4"
+      },
+      "narracion": "Aquí se rompió todo y así lo arreglé."
+    },
+    {
+      "template": "Step",
+      "props": {
+        "step": 1,
+        "heading": "Pide la tabla primero",
+        "body": "Así revisas los datos antes del gráfico."
+      },
+      "narracion": "Primero le pedí a Claude la tabla con los datos de la semana, sin gráficos, para revisar con calma cada número y cada total."
+    },
+    {
+      "template": "Prompt",
+      "props": {
+        "heading": "El pedido que usé",
+        "prompt": "Arma una tabla con ventas por día y marca en rojo lo que no cuadre con el total."
+      },
+      "narracion": "Este es el pedido que usé: arma una tabla con ventas por día y marca en rojo lo que no cuadre."
+    },
+    {
+      "template": "Clip",
+      "props": {
+        "title": "Así queda",
+        "archivo": "demo.mp4"
+      }
+    }
+  ]
+}

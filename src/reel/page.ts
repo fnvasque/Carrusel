@@ -31,6 +31,17 @@ export const SUBTITULO_PILDORA_ALTO = Math.round(SUBTITULO_SIZE * 1.2 * 2) + 2 *
  * porque en blend lighten la píldora tinta no se ve sobre un video.
  */
 export const SUBTITULO_ZONA_ALTO = SUBTITULO_BOTTOM + SUBTITULO_PILDORA_ALTO + 60;
+/**
+ * Subtítulo «abajo» (episodios de una temporada): la píldora baja casi al borde
+ * para no tapar la pantalla del proyecto. Queda dentro de la zona de la interfaz
+ * de Instagram (el pie del caption puede montarse encima); por eso no es el valor
+ * por defecto del calendario.
+ */
+export const SUBTITULO_BOTTOM_ABAJO = 200;
+/** Tamaño (px) del subtítulo abajo: más chico, para que tape menos la pantalla del proyecto. */
+export const SUBTITULO_SIZE_ABAJO = 44;
+/** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
+export const SUBTITULO_ZONA_ALTO_ABAJO = SUBTITULO_BOTTOM_ABAJO + Math.round(SUBTITULO_SIZE_ABAJO * 1.2 * 2) + 2 * SUBTITULO_PILDORA_PAD + 60;
 export const SUBTITULO_MAX_PALABRAS = 10;
 export const SUBTITULO_MAX_CHARS = 48;
 
@@ -111,9 +122,11 @@ export const SUBTITULO_COLA = 0.35;
  * Reparte los trozos sobre la voz: cada uno dura en proporción a sus
  * caracteres (más una pausa por la puntuación que lo cierra), empezando en
  * `start` y terminando en `start + segundos` (+ SUBTITULO_COLA el último).
- * Los trozos son continuos: uno termina cuando empieza el siguiente.
+ * Los trozos son continuos: uno termina cuando empieza el siguiente. `tope`
+ * (el fin del reel) acota la cola del último: si la voz termina con el reel, la
+ * cola no puede alargar la animación más allá del total.
  */
-export function tiemposTrozos(trozos: string[], start: number, segundos: number): TrozoTiempo[] {
+export function tiemposTrozos(trozos: string[], start: number, segundos: number, tope = Infinity): TrozoTiempo[] {
   if (!trozos.length) return [];
   if (!Number.isFinite(start) || start < 0 || !Number.isFinite(segundos) || segundos <= 0) {
     throw new Error(`Tiempos de subtítulo inválidos (inicio ${start} s, voz ${segundos} s).`);
@@ -125,7 +138,7 @@ export function tiemposTrozos(trozos: string[], start: number, segundos: number)
     const dur = (segundos * peso[i]) / total;
     const at = +t.toFixed(3);
     t += dur;
-    const hasta = +(i === trozos.length - 1 ? t + SUBTITULO_COLA : t).toFixed(3);
+    const hasta = +(i === trozos.length - 1 ? Math.min(t + SUBTITULO_COLA, tope) : t).toFixed(3);
     return { texto, at, hasta };
   });
 }
@@ -143,15 +156,15 @@ export interface VozEscena {
  * en segundos del reel; el runtime los enciende y apaga). Sin tiempos de voz
  * (sin narración sintetizada), muestra el texto entero mientras dura la escena.
  */
-export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena): string {
+export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena, tope = Infinity, base = SUBTITULO_BOTTOM, size = SUBTITULO_SIZE): string {
   if (typeof narracion !== "string" || !narracion.trim()) return "";
-  const bottom = SUBTITULO_BOTTOM + sourceReserve(typeof source === "string" ? source : undefined);
+  const bottom = base + sourceReserve(typeof source === "string" ? source : undefined);
   const estilo =
     `position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:960px;box-sizing:border-box;padding:${SUBTITULO_PILDORA_PAD}px 32px;border-radius:44px;` +
     `background:rgba(17,17,17,0.88);` +
-    `font-family:${theme.fonts.body},system-ui,sans-serif;font-weight:600;font-size:${SUBTITULO_SIZE}px;line-height:1.2;color:#FFFFFF;` +
+    `font-family:${theme.fonts.body},system-ui,sans-serif;font-weight:600;font-size:${size}px;line-height:1.2;color:#FFFFFF;` +
     `text-align:center;text-wrap:balance;letter-spacing:-0.005em;`;
-  const trozos = voz ? tiemposTrozos(trozosSubtitulo(narracion), voz.start, voz.segundos) : [{ texto: narracion.replace(/\s+/g, " ").trim(), at: NaN, hasta: NaN }];
+  const trozos = voz ? tiemposTrozos(trozosSubtitulo(narracion), voz.start, voz.segundos, tope) : [{ texto: narracion.replace(/\s+/g, " ").trim(), at: NaN, hasta: NaN }];
   // Los trozos van apilados en el mismo sitio (abajo, anclados al borde inferior): solo uno se ve a la vez.
   const spans = trozos
     .map((t) => {
@@ -159,7 +172,7 @@ export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena)
       return `<span data-sub-trozo=""${tiempos} style="${estilo}bottom:0;">${escapeHtml(t.texto)}</span>`;
     })
     .join("");
-  return `<div data-subtitulo="" style="position:absolute;left:0;right:0;bottom:${bottom}px;height:${Math.round(SUBTITULO_SIZE * 1.2 * 2)}px;pointer-events:none;">${spans}</div>`;
+  return `<div data-subtitulo="" style="position:absolute;left:0;right:0;bottom:${bottom}px;height:${Math.round(size * 1.2 * 2)}px;pointer-events:none;">${spans}</div>`;
 }
 
 /** Lee un archivo de gsap/dist como texto para inyectarlo inline (render offline). */
@@ -174,14 +187,14 @@ async function gsapScript(file: string): Promise<string> {
  * `subtitulos: true`), la barra de progreso, GSAP + SplitText inline, los tiempos y
  * el runtime que expone `window.__reel`. Los fondos `ai` deben venir ya resueltos.
  */
-export async function buildReelPage(spec: CarouselSpec, timing: ReelTiming, opts: { voces?: (VozEscena | undefined)[] } = {}): Promise<string> {
+export async function buildReelPage(spec: CarouselSpec, timing: ReelTiming, opts: { voces?: (VozEscena | undefined)[]; subtitulosAbajo?: boolean } = {}): Promise<string> {
   const { width, height } = FORMATS.reel;
   const scenes = spec.slides
     .map((slide, i) => {
       const props = { ...spec.defaults, ...slide.props, format: "reel" as const };
       const markup = renderToStaticMarkup(createElement(slide.template, props));
       // Subtítulo quemado solo con `subtitulos: true` (por defecto apagado: la voz va igual, sin texto abajo).
-      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i]) : "";
+      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i], timing.total, ...(opts.subtitulosAbajo ? [SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO] : [])) : "";
       return `<div data-scene="${i}" data-plantilla="${slide.template.name}" style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;overflow:hidden;">${markup}${sub}</div>`;
     })
     .join("");

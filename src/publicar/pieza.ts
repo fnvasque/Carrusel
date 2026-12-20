@@ -1,6 +1,7 @@
 import type { Plan, Pieza } from "../calendario/plan.ts";
 import { CAPTION_MAX, HASHTAGS_MAX, contarHashtags } from "../calendario/publish.ts";
 import type { Borrador } from "../calendario/draft.ts";
+import { hallazgosSensibles } from "../caso/filtro.ts";
 
 const DIAS = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"] as const;
 const ID_MAX = 80;
@@ -29,6 +30,9 @@ export function problemasCaption(caption: string): string[] {
   if (!caption.trim()) out.push("El caption está vacío.");
   if (/\bfelipe\b|v[aá]squez/i.test(caption)) out.push("El caption menciona el nombre de Felipe; la cuenta firma como @ia.punto.es, sin nombre.");
   if (caption.length > CAPTION_MAX) out.push(`El caption tiene ${caption.length} caracteres; Instagram acepta hasta ${CAPTION_MAX}.`);
+  // El caption se publica tal cual: nada de enlaces, rutas, correos ni claves (mismo filtro que /caso).
+  const tipos = [...new Set(hallazgosSensibles(caption).map((h) => h.tipo))];
+  if (tipos.length) out.push(`El caption trae datos que no se publican (${tipos.join(", ")}); quítalos (los episodios anteriores se encuentran en el perfil).`);
   const tags = contarHashtags(caption);
   if (tags > HASHTAGS_MAX) out.push(`El caption tiene ${tags} hashtags; Instagram acepta hasta ${HASHTAGS_MAX}.`);
   return out;

@@ -81,6 +81,19 @@ export const MUSICA_BAJO_VOZ = 0.18;
 /** Ganancia de la voz (Kokoro sale algo bajo frente a las pistas de promo/audio). */
 export const GANANCIA_VOZ = 1.6;
 
+/**
+ * Pulido de cada voz antes de colocarla: entra con 15 ms de fundido y sale con
+ * 80 ms (areverse + fade-in + areverse: no hace falta saber su duración), así
+ * ninguna voz empieza ni termina en seco, aunque el audio venga cortado.
+ */
+export const PULIDO_VOZ = "afade=t=in:d=0.015,areverse,afade=t=in:d=0.08,areverse";
+/**
+ * Nivel de la mezcla de solo voces: −14 LUFS (lo que usa Instagram), pico −1,5 dBTP.
+ * Iguala las escenas grabadas a distinto volumen; vuelve a 48 kHz tras loudnorm.
+ * Con música no se aplica: loudnorm dinámico subiría la música en cada pausa de la voz.
+ */
+export const NIVEL_VOZ = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
+
 /** Una narración a mezclar: archivo y segundo del reel en que empieza. */
 export interface VozEnReel {
   path: string;
@@ -115,14 +128,14 @@ export function ffmpegArgs(timing: ReelTiming, outPath: string, audio?: string, 
     voces.forEach((v, i) => {
       args.push("-i", v.path);
       const ms = Math.round(v.start * 1000);
-      filtros.push(`[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${GANANCIA_VOZ},adelay=${ms}:all=1[v${i}]`);
+      filtros.push(`[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo,${PULIDO_VOZ},volume=${GANANCIA_VOZ},adelay=${ms}:all=1[v${i}]`);
       entradas.push(`[v${i}]`);
       k++;
     });
     // amix sin normalizar (cada pista conserva su volumen); la duración la fija
     // la música recortada si la hay, si no la voz más larga; luego se recorta
     // al video y, si la voz termina antes, apad rellena con silencio.
-    filtros.push(`${entradas.join("")}amix=inputs=${entradas.length}:duration=longest:dropout_transition=0:normalize=0,apad,atrim=0:${dur.toFixed(3)}[aud]`);
+    filtros.push(`${entradas.join("")}amix=inputs=${entradas.length}:duration=longest:dropout_transition=0:normalize=0,${audio ? "" : `${NIVEL_VOZ},`}apad,atrim=0:${dur.toFixed(3)}[aud]`);
     args.push("-filter_complex", filtros.join(";"));
     args.push("-map", "0:v", "-map", "[aud]", "-c:a", "aac", "-b:a", "160k");
   }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,9 +9,13 @@ import { carpetaCaso, dentroDeCaso } from "../src/caso/carpeta.ts";
 import { aprobar, estadoAprobacion, hashHistoria } from "../src/caso/aprobacion.ts";
 import { historiaAHtml } from "../src/caso/pdf.ts";
 import { trozarSesion } from "../src/caso/trozos.ts";
-import { filtroAncho, filtroMusica, filtroSonidoClips, generarCaso, parsearTramos, puertaGenerar, puertaGenerarDe, tramosSonidoClips } from "../src/caso/generar.ts";
+import { filtroAncho, filtroMusica, filtroSonidoClips, generarCaso, parsearTramos, puertaGenerar, puertaGenerarDe, quitarCtaAgregado, tramosSonidoClips } from "../src/caso/generar.ts";
 import { carpetasDeSesiones, codificarRuta, lineaCarpetas, listarSesiones, type SesionResumen } from "../src/caso/sesiones.ts";
-import { parseBorrador } from "../src/calendario/draft.ts";
+import { borradorASpec, parseBorrador } from "../src/calendario/draft.ts";
+import { Clip, Cta } from "../src/templates/index.ts";
+import { aprobarTemporada, estadoTemporada, hashTemporada, motivosTemporada } from "../src/caso/temporada.ts";
+import { escribirOrigen, problemasOrigenEpisodio } from "../src/caso/origen.ts";
+import { hashNarracion, puertaEpisodio, registrarVoz, rutaVoz, vozPendiente } from "../src/caso/episodio.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/projects");
 const PROYECTO = "/tmp/Mi Proyecto 1";
@@ -148,6 +152,10 @@ check("filtro: tokens de reemplazo concretos", () => {
   if (t("analisis_video.md") !== "[archivo]") throw new Error(t("analisis_video.md"));
   if (t("https://api.ejemplo.cl/v1?token=abc123") !== "[enlace]") throw new Error(t("https://api.ejemplo.cl/v1?token=abc123"));
   if (t("+56 9 1234 5678") !== "[teléfono]") throw new Error(t("+56 9 1234 5678"));
+  // Tokens de Supabase (de cuenta y claves de proyecto nuevas), pegados sueltos en el chat.
+  const sbp = "sbp_" + "0123456789abcdef".repeat(2) + "01234567";
+  if (t(`token de supabase: ${sbp}`) !== "token de supabase: [clave]") throw new Error(t(sbp));
+  if (t("sb_secret_" + "AbCdEf0123456789xyz") !== "[clave]") throw new Error(t("sb_secret_AbCdEf0123456789xyz"));
 });
 
 check("filtro: dominio público queda solo como dominio", () => {
@@ -860,6 +868,468 @@ check("filtroAncho: video completo a lo ancho bajo los títulos, con el mismo vi
   const y = Number(/overlay=0:(\d+)/.exec(f)?.[1]);
   // Bajo los títulos (que llegan a ~840 px) y sobre la franja oscura de abajo.
   if (!(y >= 860 && y + 608 <= 1600)) throw new Error(`video en y=${y}`);
+});
+
+// --- Temporada: temporada.json con episodios, arco y aprobación propia ---
+const FIX_TEMPORADA = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/temporada");
+
+/**
+ * Copia la temporada válida de 4 episodios a un dir temporal (el fixture no se muta) y crea
+ * vacío el clip `clips/demo.mp4` al que apuntan las escenas Clip (la puerta solo pide que exista).
+ */
+function temporadaTemporal(): string {
+  const d = mkdtempSync(join(tmpdir(), "caso-temporada-"));
+  cpSync(FIX_TEMPORADA, d, { recursive: true });
+  mkdirSync(join(d, "clips"));
+  writeFileSync(join(d, "clips", "demo.mp4"), "");
+  return d;
+}
+const leerJson = (d: string, f: string): any => JSON.parse(readFileSync(join(d, f), "utf8"));
+const escribirJson = (d: string, f: string, v: unknown): void => writeFileSync(join(d, f), JSON.stringify(v, null, 2) + "\n");
+const motivosDe = (d: string): string[] => motivosTemporada(d, readFileSync(join(d, "temporada.json"), "utf8"));
+
+check("motivosTemporada acepta una temporada válida", () => {
+  const d = temporadaTemporal();
+  try {
+    const m = motivosDe(d);
+    if (m.length) throw new Error(m.join(" | "));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza 3 episodios", () => {
+  const d = temporadaTemporal();
+  try {
+    const t = leerJson(d, "temporada.json");
+    t.episodios = [t.episodios[0], t.episodios[1], { ...t.episodios[3], n: 3 }];
+    escribirJson(d, "temporada.json", t);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("de 4 a 6 episodios"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza un caption sin aviso de voz", () => {
+  const d = temporadaTemporal();
+  try {
+    const t = leerJson(d, "temporada.json");
+    t.episodios[2].caption = "Episodio 3 de la serie.";
+    escribirJson(d, "temporada.json", t);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("voz generada con IA"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza fechas en el video", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-02.json");
+    ep.slides[0].props.title = "Vuelve el viernes";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("ep-02.json") && x.includes("fecha"))) throw new Error(JSON.stringify(m));
+    // Otras formas de fecha también se rechazan; la fecha en el caption sí se permite (el fixture la trae).
+    for (const t of ["Nos vemos el 4 de enero", "Sale el 2027-01-04", "Hasta el SÁBADO"]) {
+      ep.slides[0].props.title = t;
+      escribirJson(d, "episodios/ep-02.json", ep);
+      if (!motivosDe(d).some((x) => x.includes("ep-02.json") && x.includes("fecha"))) throw new Error("no rechazó: " + t);
+    }
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+// Ajuste tras el desafío adversarial (2026-12-18): episodios autónomos, sin Cta, en loop.
+check("motivosTemporada rechaza un episodio con Cta", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides.splice(3, 0, { template: "Cta", props: { title: "Guárdalo", reason: "Sigue la serie: episodio 2", handle: "@ia.punto.es" } });
+    escribirJson(d, "episodios/ep-01.json", ep);
+    const m = motivosDe(d);
+    if (!m.includes("ep-01.json: un episodio no cierra con Cta: termina en loop hacia la primera escena")) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige que la última escena sea un Clip (loop)", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-02.json");
+    ep.slides[3] = { template: "Stat", props: { value: "3 h", label: "ahorradas cada semana" } };
+    escribirJson(d, "episodios/ep-02.json", ep);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("ep-02.json") && x.includes("loop"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige que la escena 1 sea un Clip", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-03.json");
+    ep.slides[0].template = "Hook";
+    delete ep.slides[0].props.archivo;
+    escribirJson(d, "episodios/ep-03.json", ep);
+    const m = motivosDe(d);
+    if (!m.some((x) => x.includes("ep-03.json") && x.includes("escena 1"))) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige de 50 a 90 palabras de narración por episodio", () => {
+  const d = temporadaTemporal();
+  try {
+    const palabras = (n: number): string => Array.from({ length: n }, () => "dato").join(" ");
+    const ep = leerJson(d, "episodios/ep-04.json");
+    const conPalabras = (...ns: number[]): string[] => {
+      ns.forEach((n, i) => { ep.slides[i].narracion = palabras(n); });
+      escribirJson(d, "episodios/ep-04.json", ep);
+      return motivosDe(d).filter((x) => x.includes("ep-04.json"));
+    };
+    // 49 y 91 se rechazan con el número y el rango.
+    let m = conPalabras(24, 22, 3);
+    if (!m.some((x) => x.includes("49") && x.includes("50 a 90 palabras"))) throw new Error("49: " + JSON.stringify(m));
+    m = conPalabras(24, 24, 24, 19);
+    if (!m.some((x) => x.includes("91") && x.includes("50 a 90 palabras"))) throw new Error("91: " + JSON.stringify(m));
+    // Los bordes 50 y 90 pasan.
+    m = conPalabras(24, 24, 24, 18);
+    if (m.length) throw new Error("90: " + JSON.stringify(m));
+    delete ep.slides[3].narracion;
+    m = conPalabras(24, 23, 3);
+    if (m.length) throw new Error("50: " + JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige «Episodio N de M» en cada caption", () => {
+  const d = temporadaTemporal();
+  try {
+    const t = leerJson(d, "temporada.json");
+    t.episodios[2].caption = "Episodio 3 de la serie. Esta pieza usa voz generada con IA.";
+    escribirJson(d, "temporada.json", t);
+    if (!motivosDe(d).some((x) => x.includes("Episodio 3 de 4"))) throw new Error("sin número");
+    // El total equivocado tampoco sirve.
+    t.episodios[2].caption = "Episodio 3 de 5. Esta pieza usa voz generada con IA.";
+    escribirJson(d, "temporada.json", t);
+    if (!motivosDe(d).some((x) => x.includes("Episodio 3 de 4"))) throw new Error("total equivocado");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada: arco, numeración y borradores", () => {
+  const d = temporadaTemporal();
+  try {
+    const base = leerJson(d, "temporada.json");
+    const conEpisodios = (f: (eps: any[]) => any[]) => escribirJson(d, "temporada.json", { ...base, episodios: f(structuredClone(base.episodios)) });
+    // Último momento distinto de lo-que-quedo.
+    conEpisodios((e) => { e[3].momento = "el-giro"; return e; });
+    if (!motivosDe(d).some((x) => x.includes("lo-que-quedo"))) throw new Error("último momento");
+    // Momentos fuera de orden.
+    conEpisodios((e) => { e[1].momento = "el-giro"; e[2].momento = "primer-intento"; return e; });
+    if (!motivosDe(d).some((x) => /orden/.test(x))) throw new Error("orden");
+    // Primer momento repetido.
+    conEpisodios((e) => { e[1].momento = "problema-y-resultado"; return e; });
+    if (!motivosDe(d).some((x) => x.includes("problema-y-resultado"))) throw new Error("primero repetido");
+    // n no consecutivo.
+    conEpisodios((e) => { e[2].n = 5; return e; });
+    if (!motivosDe(d).some((x) => /\bn\b/.test(x))) throw new Error("n");
+    // Borrador que no existe.
+    rmSync(join(d, "episodios/ep-03.json"));
+    escribirJson(d, "temporada.json", base);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json"))) throw new Error("falta borrador");
+    // Borrador con «Felipe»: pasa por motivosDeBorrador.
+    cpSync(join(FIX_TEMPORADA, "episodios/ep-03.json"), join(d, "episodios/ep-03.json"));
+    const ep = leerJson(d, "episodios/ep-03.json");
+    ep.slides[1].props.body = "Felipe lo armó así.";
+    escribirJson(d, "episodios/ep-03.json", ep);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json") && /Felipe/.test(x))) throw new Error("Felipe");
+    // JSON inválido o forma rara.
+    if (!motivosTemporada(d, "{nope").length) throw new Error("JSON inválido");
+    if (!motivosTemporada(d, JSON.stringify({ serie: "", episodios: [] })).length) throw new Error("forma");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("la aprobación de la temporada caduca si cambia", () => {
+  const d = temporadaTemporal();
+  try {
+    if (estadoTemporada(d) !== "sin-aprobar") throw new Error("sin-aprobar: " + estadoTemporada(d));
+    aprobarTemporada(d);
+    if (!existsSync(join(d, "aprobado-temporada.json"))) throw new Error("no escribió aprobado-temporada.json");
+    if (estadoTemporada(d) !== "aprobada") throw new Error("aprobada: " + estadoTemporada(d));
+    const t = leerJson(d, "temporada.json");
+    t.episodios[0].gancho = "Otro gancho";
+    escribirJson(d, "temporada.json", t);
+    if (estadoTemporada(d) !== "cambio") throw new Error("cambio: " + estadoTemporada(d));
+    writeFileSync(join(d, "aprobado-temporada.json"), "{corrupto");
+    if (estadoTemporada(d) !== "sin-aprobar") throw new Error("corrupto");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("la aprobación de la temporada caduca si cambia un guion", () => {
+  const d = temporadaTemporal();
+  try {
+    aprobarTemporada(d);
+    if (estadoTemporada(d) !== "aprobada") throw new Error("aprobada: " + estadoTemporada(d));
+    // Editar ep-02.json después de aprobar → "cambio".
+    const original = readFileSync(join(d, "episodios/ep-02.json"), "utf8");
+    const ep = JSON.parse(original);
+    ep.slides[1].props.body = "Otro guion.";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    if (estadoTemporada(d) !== "cambio") throw new Error("ep-02 editado: " + estadoTemporada(d));
+    // Volver al texto aprobado → "aprobada" de nuevo.
+    writeFileSync(join(d, "episodios/ep-02.json"), original);
+    if (estadoTemporada(d) !== "aprobada") throw new Error("restaurado: " + estadoTemporada(d));
+    // Intercambiar el contenido de dos guiones también cambia el hash.
+    const e3 = readFileSync(join(d, "episodios/ep-03.json"), "utf8");
+    writeFileSync(join(d, "episodios/ep-02.json"), e3);
+    writeFileSync(join(d, "episodios/ep-03.json"), original);
+    if (estadoTemporada(d) !== "cambio") throw new Error("intercambiados: " + estadoTemporada(d));
+    writeFileSync(join(d, "episodios/ep-02.json"), original);
+    writeFileSync(join(d, "episodios/ep-03.json"), e3);
+    // Un guion que falta → "cambio" (no se puede confirmar lo aprobado).
+    rmSync(join(d, "episodios/ep-04.json"));
+    if (estadoTemporada(d) !== "cambio") throw new Error("falta ep-04: " + estadoTemporada(d));
+    let msg = "";
+    try { aprobarTemporada(d); } catch (e) { msg = (e as Error).message; }
+    if (!msg.includes("ep-04.json")) throw new Error("aprobó sin ep-04: " + msg);
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("quitarCtaAgregado: el episodio sin Cta no recibe el Cta que agrega validateDraft", () => {
+  const ep = JSON.parse(readFileSync(join(FIX_TEMPORADA, "episodios/ep-01.json"), "utf8"));
+  const b = parseBorrador(JSON.stringify(ep));
+  const spec = borradorASpec(b, { format: "reel" });
+  if (spec.slides[spec.slides.length - 1]!.template !== Cta) throw new Error("validateDraft ya no agrega el Cta: revisa el test");
+  const sin = quitarCtaAgregado(b, spec);
+  if (sin.slides.length !== ep.slides.length || sin.slides[sin.slides.length - 1]!.template !== Clip) throw new Error(`quedaron ${sin.slides.length} escenas`);
+  // Un borrador que trae su propio Cta lo conserva.
+  const conCta = parseBorrador(JSON.stringify({ ...ep, slides: [...ep.slides, { template: "Cta", props: { title: "Guárdalo" } }] }));
+  const spec2 = borradorASpec(conCta, { format: "reel" });
+  if (quitarCtaAgregado(conCta, spec2).slides.length !== spec2.slides.length) throw new Error("quitó un Cta propio");
+});
+
+// --- Episodios con voz clonada: audios en caso/voz/ ---
+
+/**
+ * Temporada temporal con ep-01 narrado en las escenas 1, 2 y 3 (la escena 4 es el Clip del
+ * loop, sin voz; con 50 a 90 palabras no alcanza con dos escenas); aprobada salvo `aprobada: false`.
+ */
+function temporadaConVoz(aprobada = true): string {
+  const d = temporadaTemporal();
+  const ep = leerJson(d, "episodios/ep-01.json");
+  ep.slides[0].narracion = "Armé mi reporte semanal   en una tarde.";
+  escribirJson(d, "episodios/ep-01.json", ep);
+  writeFileSync(join(d, "audio.mp3"), "audio de prueba");
+  if (aprobada) aprobarTemporada(d);
+  return d;
+}
+const H1 = hashNarracion("Armé mi reporte semanal en una tarde.");
+const H2 = hashNarracion("Primero le pedí a Claude la tabla con los datos de la semana, sin gráficos, para revisar con calma cada número y cada total.");
+const H3 = hashNarracion("Este es el pedido que usé: arma una tabla con ventas por día y marca en rojo lo que no cuadre.");
+
+check("rutaVoz usa dos dígitos para episodio y escena", () => {
+  if (rutaVoz(1, 3) !== "voz/ep-01-s03.mp3") throw new Error(rutaVoz(1, 3));
+  if (rutaVoz(12, 10) !== "voz/ep-12-s10.mp3") throw new Error(rutaVoz(12, 10));
+});
+
+check("vozPendiente lista las escenas narradas sin audio", () => {
+  const d = temporadaConVoz();
+  try {
+    const p = vozPendiente(d, 1);
+    if (JSON.stringify(p.map((x) => x.escena)) !== "[1,2,3]") throw new Error(JSON.stringify(p));
+    if (!p[0]!.archivo.endsWith("voz/ep-01-s01.mp3") || !p[2]!.archivo.endsWith("voz/ep-01-s03.mp3")) throw new Error(JSON.stringify(p));
+    // El texto es la narración limpia (la que se narra de verdad).
+    if (p[0]!.texto !== "Armé mi reporte semanal en una tarde.") throw new Error(p[0]!.texto);
+    if (p[0]!.hash !== H1 || p[1]!.hash !== H2 || p[2]!.hash !== H3 || !/^[0-9a-f]{12}$/.test(H1)) throw new Error("hash: " + JSON.stringify(p));
+    registrarVoz(d, 1, 1, p[0]!.hash, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 2, p[1]!.hash, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 3, p[2]!.hash, join(d, "audio.mp3"));
+    if (vozPendiente(d, 1).length) throw new Error("siguen pendientes: " + JSON.stringify(vozPendiente(d, 1)));
+    if (readFileSync(join(d, rutaVoz(1, 3)), "utf8") !== "audio de prueba") throw new Error("no copió el mp3");
+    // Sin el mp3 (aunque esté el .json) vuelve a faltar.
+    rmSync(join(d, rutaVoz(1, 3)));
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[3]") throw new Error("mp3 borrado");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("vozPendiente detecta narración cambiada", () => {
+  const d = temporadaConVoz();
+  try {
+    registrarVoz(d, 1, 1, H1, join(d, "audio.mp3"));
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[2,3]") throw new Error("registrada");
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[0].narracion = "Armé mi reporte mensual en una tarde.";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    aprobarTemporada(d); // el guion cambió: se re-aprueba antes de pedir voz
+    const p = vozPendiente(d, 1);
+    if (JSON.stringify(p.map((x) => x.escena)) !== "[1,2,3]") throw new Error(JSON.stringify(p));
+    // Solo espacios distintos no cuenta como cambio: es el mismo texto limpio.
+    ep.slides[0].narracion = "Armé mi reporte semanal en una tarde.  ";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    aprobarTemporada(d);
+    if (JSON.stringify(vozPendiente(d, 1).map((x) => x.escena)) !== "[2,3]") throw new Error("espacios");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("registrarVoz rechaza destinos fuera de voz/", () => {
+  const d = temporadaConVoz();
+  const fuera = mkdtempSync(join(tmpdir(), "caso-fuera-"));
+  try {
+    symlinkSync(fuera, join(d, "voz"));
+    let msg = "";
+    try { registrarVoz(d, 1, 1, H1, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg) throw new Error("registró a través de un enlace hacia fuera");
+    if (existsSync(join(fuera, "ep-01-s01.mp3"))) throw new Error("escribió fuera");
+    // El archivo de destino como enlace simbólico hacia fuera también se rechaza.
+    rmSync(join(d, "voz"));
+    mkdirSync(join(d, "voz"));
+    symlinkSync(join(fuera, "x.mp3"), join(d, rutaVoz(1, 1)));
+    msg = "";
+    try { registrarVoz(d, 1, 1, H1, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg || existsSync(join(fuera, "x.mp3"))) throw new Error("siguió el enlace del destino");
+    // Una escena sin narración no lleva audio.
+    msg = "";
+    try { registrarVoz(d, 1, 4, H1, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg) throw new Error("registró una escena sin narración");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+    rmSync(fuera, { recursive: true, force: true });
+  }
+});
+
+check("puertaEpisodio exige la temporada aprobada y los audios", () => {
+  const d = temporadaConVoz(false);
+  try {
+    writeFileSync(join(d, "historia.md"), "# Reporte\n\n## Paso 1\n\nPedí la tabla.\n");
+    aprobar(d);
+    const sin = puertaEpisodio(d, 1);
+    if (!sin.some((m) => m.includes("temporada"))) throw new Error(JSON.stringify(sin));
+    aprobarTemporada(d);
+    const m = puertaEpisodio(d, 1);
+    if (!m.some((x) => x.includes("faltan 3 audios de voz"))) throw new Error(JSON.stringify(m));
+    registrarVoz(d, 1, 1, H1, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 2, H2, join(d, "audio.mp3"));
+    registrarVoz(d, 1, 3, H3, join(d, "audio.mp3"));
+    const ok = puertaEpisodio(d, 1);
+    if (ok.length) throw new Error(JSON.stringify(ok));
+    // Un episodio que no está en la temporada.
+    if (!puertaEpisodio(d, 9).some((x) => x.includes("9"))) throw new Error("episodio 9");
+    // La historia sin aprobar también bloquea.
+    rmSync(join(d, "aprobado.json"));
+    if (!puertaEpisodio(d, 1).some((x) => x.includes("historia"))) throw new Error("historia");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("registrarVoz rechaza un audio generado con un texto que ya no es el del guion", () => {
+  const d = temporadaConVoz();
+  try {
+    // voz-pendiente da el texto A; con A se genera el audio.
+    const a = vozPendiente(d, 1).find((x) => x.escena === 1)!;
+    // El guion pasa a B y la temporada se re-aprueba.
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[0].narracion = "Armé mi reporte mensual en dos tardes.";
+    escribirJson(d, "episodios/ep-01.json", ep);
+    aprobarTemporada(d);
+    // Registrar el mp3 de A se rechaza y no escribe nada.
+    let msg = "";
+    try { registrarVoz(d, 1, 1, a.hash, join(d, "audio.mp3")); } catch (e) { msg = (e as Error).message; }
+    if (!msg.includes("no es del texto actual")) throw new Error("registró el audio de A como B: " + msg);
+    if (existsSync(join(d, rutaVoz(1, 1))) || existsSync(join(d, "voz/ep-01-s01.json"))) throw new Error("escribió en voz/");
+    // La escena sigue pendiente, ahora con el hash de B; con ese sí se registra.
+    const b = vozPendiente(d, 1).find((x) => x.escena === 1)!;
+    if (b.texto !== "Armé mi reporte mensual en dos tardes." || b.hash === a.hash) throw new Error(JSON.stringify(b));
+    registrarVoz(d, 1, 1, b.hash, join(d, "audio.mp3"));
+    if (vozPendiente(d, 1).some((x) => x.escena === 1)) throw new Error("siguió pendiente con el hash de B");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("vozPendiente y registrarVoz exigen la temporada aprobada (sin aprobar o con cambios)", () => {
+  const d = temporadaConVoz(false);
+  try {
+    const rechaza = (fn: () => unknown, texto: string): void => {
+      let msg = "";
+      try { fn(); } catch (e) { msg = (e as Error).message; }
+      if (!msg.includes(texto)) throw new Error(`sin «${texto}»: ${msg}`);
+    };
+    rechaza(() => vozPendiente(d, 1), "no está aprobada");
+    rechaza(() => registrarVoz(d, 1, 1, H1, join(d, "audio.mp3")), "no está aprobada");
+    if (existsSync(join(d, "voz"))) throw new Error("creó voz/ sin temporada aprobada");
+    aprobarTemporada(d);
+    vozPendiente(d, 1);
+    // Editar un guion después de aprobar vuelve a cerrar la puerta.
+    const ep = leerJson(d, "episodios/ep-02.json");
+    ep.slides[1].props.body = "Otro guion.";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    rechaza(() => vozPendiente(d, 1), "cambió");
+    rechaza(() => registrarVoz(d, 1, 1, H1, join(d, "audio.mp3")), "cambió");
+    if (existsSync(join(d, rutaVoz(1, 1)))) throw new Error("registró con la temporada cambiada");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada rechaza «PARTIR» en los textos de un episodio", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-02.json");
+    ep.slides[1].props.body = "Escríbeme PARTIR y te ayudo.";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    if (!motivosDe(d).some((x) => x.includes("ep-02.json") && x.includes("PARTIR"))) throw new Error("no rechazó PARTIR en el video");
+    cpSync(join(FIX_TEMPORADA, "episodios/ep-02.json"), join(d, "episodios/ep-02.json"));
+    const t = leerJson(d, "temporada.json");
+    t.episodios[1].caption += " Escríbeme PARTIR.";
+    escribirJson(d, "temporada.json", t);
+    if (!motivosDe(d).some((x) => x.includes("episodio 2") && x.includes("PARTIR"))) throw new Error("no rechazó PARTIR en el caption");
+    // Solo la palabra completa: «repartir» o «a partir» no cuentan.
+    t.episodios[1].caption = "Episodio 2 de 4, para repartir. Esta pieza usa voz generada con IA a partir de mi voz.";
+    escribirJson(d, "temporada.json", t);
+    const m = motivosDe(d);
+    if (m.length) throw new Error(JSON.stringify(m));
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("motivosTemporada exige al menos una escena narrada por episodio", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-03.json");
+    for (const s of ep.slides) delete s.narracion;
+    escribirJson(d, "episodios/ep-03.json", ep);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json") && x.includes("narración"))) throw new Error("aceptó un episodio mudo");
+    // Narración solo con espacios tampoco cuenta (la rechaza ya la revisión del borrador).
+    ep.slides[0].narracion = "   ";
+    escribirJson(d, "episodios/ep-03.json", ep);
+    if (!motivosDe(d).some((x) => x.includes("ep-03.json") && /narraci/.test(x))) throw new Error("aceptó narración vacía");
+  } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("origen del episodio: /publicar solo acepta el reel que salió de la temporada aprobada actual", () => {
+  const raiz = mkdtempSync(join(tmpdir(), "caso-origen-"));
+  const d = join(raiz, "caso");
+  try {
+    cpSync(FIX_TEMPORADA, d, { recursive: true });
+    mkdirSync(join(d, "clips"));
+    writeFileSync(join(d, "clips", "demo.mp4"), "");
+    aprobarTemporada(d);
+    const reel = join(d, "salida", "ep-01", "reel.mp4");
+    mkdirSync(dirname(reel), { recursive: true });
+    writeFileSync(reel, "video v1");
+    const vacio = (p: string[]) => { if (p.length) throw new Error(p.join(" | ")); };
+    const tiene = (p: string[], s: string) => { if (!p.some((x) => x.includes(s))) throw new Error(`esperaba «${s}»: ${p.join(" | ")}`); };
+    tiene(problemasOrigenEpisodio(reel), "origen.json");
+    escribirOrigen(reel, 1, hashTemporada(d)!);
+    vacio(problemasOrigenEpisodio(reel));
+    // Por un enlace simbólico fuera de salida/ también se revisa (ruta real).
+    const atajo = join(raiz, "atajo.mp4");
+    symlinkSync(reel, atajo);
+    vacio(problemasOrigenEpisodio(atajo));
+    // El reel cambió después de generarlo.
+    writeFileSync(reel, "video cambiado");
+    tiene(problemasOrigenEpisodio(atajo), "no es el que generó");
+    writeFileSync(reel, "video v1");
+    // Guion cambiado sin aprobar: no se programa.
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[0].props = { ...ep.slides[0].props, title: "Otro titular" };
+    escribirJson(d, "episodios/ep-01.json", ep);
+    tiene(problemasOrigenEpisodio(reel), "no está aprobada");
+    // Re-aprobada: el reel viejo salió de la versión anterior.
+    aprobarTemporada(d);
+    tiene(problemasOrigenEpisodio(reel), "versión anterior");
+    // Un origen de otro episodio tampoco sirve.
+    escribirOrigen(reel, 2, hashTemporada(d)!);
+    tiene(problemasOrigenEpisodio(reel), "otro episodio");
+    // Lo que no es un episodio no se mira.
+    vacio(problemasOrigenEpisodio(join(raiz, "no-existe", "reel.mp4")));
+  } finally { rmSync(raiz, { recursive: true, force: true }); }
 });
 
 await done();
