@@ -14,7 +14,8 @@ import { join, resolve, sep } from "node:path";
 import { borradorASpec } from "../calendario/draft.ts";
 import { textosNarracion } from "../reel/voz.ts";
 import { leerBorrador, motivosHistoria, renderReelCaso, sinImagenesIA } from "./generar.ts";
-import { borradorDentro, estadoTemporada, motivosTemporada, TemporadaSchema } from "./temporada.ts";
+import { borradorDentro, estadoTemporada, hashTemporada, motivosTemporada, TemporadaSchema } from "./temporada.ts";
+import { borrarOrigen, escribirOrigen } from "./origen.ts";
 
 const dos = (x: number): string => String(x).padStart(2, "0");
 
@@ -211,6 +212,11 @@ export async function generarEpisodio(dirCaso: string, n: number): Promise<{ ree
   const motivos = puertaEpisodio(dirCaso, n);
   if (motivos.length) throw new Error(`No se puede generar el episodio ${n}:\n${motivos.map((m) => `- ${m}`).join("\n")}`);
 
+  // El hash de la temporada se lee antes que el guion: si algo cambia durante el render, el
+  // origen queda con el hash viejo y /publicar lo rechaza.
+  const temporada = hashTemporada(dirCaso);
+  if (temporada === null) throw new Error("No pude leer temporada.json o sus guiones.");
+  borrarOrigen(join(resolve(dirCaso), "salida", `ep-${dos(n)}`));
   // Una sola lectura del guion: los audios se vuelven a comprobar contra exactamente este texto.
   const texto = readFileSync(archivoEpisodio(dirCaso, n), "utf8");
   if (pendientesDe(dirCaso, n, texto).length) throw new Error(`El guion del episodio ${n} cambió mientras se generaba: corre voz-pendiente.`);
@@ -224,5 +230,6 @@ export async function generarEpisodio(dirCaso: string, n: number): Promise<{ ree
 
   const avisos: string[] = [];
   const reel = await sinImagenesIA(() => renderReelCaso(dirCaso, borrador, imagenes, avisos, { nombre: `ep-${dos(n)}`, vocesArchivo, subtitulos: true, subtitulosAbajo: true, sinCta: true }));
+  escribirOrigen(reel, n, temporada);
   return { reel, avisos };
 }

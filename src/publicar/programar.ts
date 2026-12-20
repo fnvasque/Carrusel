@@ -9,6 +9,7 @@ import { localParts } from "../calendario/time.ts";
 import { resolverCuando, piezasCercanas, semanaDe } from "./hueco.ts";
 import { armarPieza, borradorDe, idDe, insertarPieza, problemasCaption } from "./pieza.ts";
 import { problemasVideo, type extraerCuadros, type inspeccionarVideo } from "./video.ts";
+import { EPISODIO_CASO, problemasOrigenEpisodio } from "../caso/origen.ts";
 
 export interface DepsProgramar {
   outRoot: string;
@@ -77,8 +78,6 @@ export function exigirDirRender(cwd: string, renderDir: string | undefined, cual
 
 const ID_VALIDO = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Reel de un episodio de /caso: `…/caso/salida/ep-NN/reel.mp4`. */
-const EPISODIO_CASO = /[\/\\]caso[\/\\]salida[\/\\]ep-\d{2}[\/\\]reel\.mp4$/;
 const AVISO_VOZ = "voz generada con IA";
 
 /**
@@ -121,7 +120,7 @@ export async function programar(
   // El candado cubre pull, escritura y commit (el render horario comparte el clon). Se suelta
   // ANTES del render: `calendario:render` toma el mismo candado y saldría en silencio.
   // Antes de todo (candado, pull, escrituras): un episodio sin el aviso de voz no sigue.
-  const deEpisodio = problemasEpisodio(o.video, o.caption);
+  const deEpisodio = [...problemasEpisodio(o.video, o.caption), ...problemasOrigenEpisodio(o.video)];
   if (deEpisodio.length) throw new Error(deEpisodio.join("; "));
   let soltar: (() => Promise<void>) | undefined;
   if (!o.dryRun) {

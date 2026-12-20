@@ -185,7 +185,7 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
  * mover contenido entre archivos también cambia el hash). null si temporada.json no se lee,
  * no trae la lista de episodios o algún borrador falta, sale de episodios/ o no se lee.
  */
-function hashTemporada(dirCaso: string): string | null {
+export function hashTemporada(dirCaso: string): string | null {
   let texto: string;
   try {
     texto = readFileSync(join(dirCaso, ARCHIVO), "utf8");

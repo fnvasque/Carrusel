@@ -573,9 +573,19 @@ await checkAsync("programar: episodio de /caso sin «voz generada con IA» en el
   igual(readFileSync(join(e.kb, "_calendario", "2026-11-02", "plan.json"), "utf8"), planAntes);
   // También en simulacro.
   await rechaza(programar({ video: ep, ...ARGS, dryRun: true }, e.deps), "voz generada con IA");
-  // Con el aviso, el mismo episodio se programa.
-  const r = await programar({ video: ep, ...ARGS, caption: "Episodio 2 de la serie. Esta pieza usa voz generada con IA." }, e.deps);
-  igual(r.programada, true);
+  // Con el aviso pero sin origen.json (no salió de generar-episodio con la temporada aprobada), tampoco:
+  // desde la revisión de la PR #85 un reel viejo o ajeno en salida/ep-NN no se programa.
+  await rechaza(programar({ video: ep, ...ARGS, caption: "Episodio 2 de la serie. Esta pieza usa voz generada con IA." }, e.deps), "origen.json");
+  igual(e.orden, []);
+  igual(readdirSync(e.outRoot), []);
+});
+
+check("problemasCaption: rechaza enlaces, correos y rutas (solo el tipo, nunca el valor)", () => {
+  const p = problemasCaption("Mira el anterior en https://www.instagram.com/reel/ABC123 #ia");
+  igual(p.length, 1);
+  if (!p[0].includes("enlace") || p[0].includes("ABC123")) throw new Error(p[0]);
+  igual(problemasCaption("Escríbeme a alguien@ejemplo.cl").length, 1);
+  igual(problemasCaption("Episodio 1 de 4. Los anteriores están en el perfil. La narración usa voz generada con IA. @ia.punto.es #ia #claude"), []);
 });
 
 check("problemasEpisodio: solo los reels caso/salida/ep-NN/reel.mp4 exigen el aviso de voz", () => {

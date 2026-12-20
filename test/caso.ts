@@ -13,7 +13,8 @@ import { filtroAncho, filtroMusica, filtroSonidoClips, generarCaso, parsearTramo
 import { carpetasDeSesiones, codificarRuta, lineaCarpetas, listarSesiones, type SesionResumen } from "../src/caso/sesiones.ts";
 import { borradorASpec, parseBorrador } from "../src/calendario/draft.ts";
 import { Clip, Cta } from "../src/templates/index.ts";
-import { aprobarTemporada, estadoTemporada, motivosTemporada } from "../src/caso/temporada.ts";
+import { aprobarTemporada, estadoTemporada, hashTemporada, motivosTemporada } from "../src/caso/temporada.ts";
+import { escribirOrigen, problemasOrigenEpisodio } from "../src/caso/origen.ts";
 import { hashNarracion, puertaEpisodio, registrarVoz, rutaVoz, vozPendiente } from "../src/caso/episodio.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/projects");
@@ -1289,6 +1290,46 @@ check("motivosTemporada exige al menos una escena narrada por episodio", () => {
     escribirJson(d, "episodios/ep-03.json", ep);
     if (!motivosDe(d).some((x) => x.includes("ep-03.json") && /narraci/.test(x))) throw new Error("aceptó narración vacía");
   } finally { rmSync(d, { recursive: true, force: true }); }
+});
+
+check("origen del episodio: /publicar solo acepta el reel que salió de la temporada aprobada actual", () => {
+  const raiz = mkdtempSync(join(tmpdir(), "caso-origen-"));
+  const d = join(raiz, "caso");
+  try {
+    cpSync(FIX_TEMPORADA, d, { recursive: true });
+    mkdirSync(join(d, "clips"));
+    writeFileSync(join(d, "clips", "demo.mp4"), "");
+    aprobarTemporada(d);
+    const reel = join(d, "salida", "ep-01", "reel.mp4");
+    mkdirSync(dirname(reel), { recursive: true });
+    writeFileSync(reel, "video v1");
+    const vacio = (p: string[]) => { if (p.length) throw new Error(p.join(" | ")); };
+    const tiene = (p: string[], s: string) => { if (!p.some((x) => x.includes(s))) throw new Error(`esperaba «${s}»: ${p.join(" | ")}`); };
+    tiene(problemasOrigenEpisodio(reel), "origen.json");
+    escribirOrigen(reel, 1, hashTemporada(d)!);
+    vacio(problemasOrigenEpisodio(reel));
+    // Por un enlace simbólico fuera de salida/ también se revisa (ruta real).
+    const atajo = join(raiz, "atajo.mp4");
+    symlinkSync(reel, atajo);
+    vacio(problemasOrigenEpisodio(atajo));
+    // El reel cambió después de generarlo.
+    writeFileSync(reel, "video cambiado");
+    tiene(problemasOrigenEpisodio(atajo), "no es el que generó");
+    writeFileSync(reel, "video v1");
+    // Guion cambiado sin aprobar: no se programa.
+    const ep = leerJson(d, "episodios/ep-01.json");
+    ep.slides[0].props = { ...ep.slides[0].props, title: "Otro titular" };
+    escribirJson(d, "episodios/ep-01.json", ep);
+    tiene(problemasOrigenEpisodio(reel), "no está aprobada");
+    // Re-aprobada: el reel viejo salió de la versión anterior.
+    aprobarTemporada(d);
+    tiene(problemasOrigenEpisodio(reel), "versión anterior");
+    // Un origen de otro episodio tampoco sirve.
+    escribirOrigen(reel, 2, hashTemporada(d)!);
+    tiene(problemasOrigenEpisodio(reel), "otro episodio");
+    // Lo que no es un episodio no se mira.
+    vacio(problemasOrigenEpisodio(join(raiz, "no-existe", "reel.mp4")));
+  } finally { rmSync(raiz, { recursive: true, force: true }); }
 });
 
 await done();

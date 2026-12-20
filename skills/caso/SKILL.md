@@ -216,7 +216,8 @@ exclamaciones.
 6. **Caption de cada episodio** (va en el `caption` de `temporada.json`):
    - un gancho al inicio;
    - **`Episodio N de M`** literal (M = total de episodios; la puerta lo exige);
-   - el enlace a los episodios anteriores;
+   - «los episodios anteriores están en el perfil», **sin enlaces** (la puerta y /publicar
+     rechazan enlaces, rutas, correos y claves en el caption);
    - la fecha del episodio siguiente (solo en el caption, nunca en el video);
    - la frase **`voz generada con IA`** (la puerta la exige);
    - los hashtags base;
