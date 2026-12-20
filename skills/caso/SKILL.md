@@ -156,6 +156,13 @@ exclamaciones.
    - El video **nunca** lleva fechas ni días («el viernes», «4 de enero»). Ningún texto dice
      «Felipe».
    - Un episodio **no** usa `"audio": "clips"`: taparía la voz.
+   - **Forma que aprobó Felipe en el piloto (Finflow, 2026-12-19)**, sobre todo para el
+     episodio 1: (1) `Clip` con el dolor y el resultado, y el gancho «te enseño a hacerlo»
+     (titular corto, ≤ 7 palabras); (2) `Step` con los dolores concretos que tenía antes;
+     (3) `Step` con cómo partió (la primera herramienta y por qué la rehízo con Claude);
+     (4) `Clip` «así quedó»; (5) `Clip` final con una **mini demo** que recorre las secciones
+     de la app y anuncia el próximo episodio. La app se graba en su tema oscuro (en Finflow,
+     Noir) y el borrador lleva `"pace": "rapido"`.
 
 2. **Aprobar los guiones.** Muéstrale a Felipe **todos los guiones de una vez** (la narración de
    cada escena, el gancho y el caption de cada episodio). Solo si responde **«apruebo»** o
@@ -178,6 +185,14 @@ exclamaciones.
      que dio `voz-pendiente` para **ese mismo texto** (el que le pasaste a `generate_audio`). Si
      `voz` dice que el audio no es del texto actual, el guion cambió después de pedir la voz: ese
      audio no sirve; vuelve a correr `voz-pendiente`.
+   - **Antes de registrar, revisa que el audio termine en silencio**: los audios de
+     Higgsfield a veces vienen cortados al final (pasó con frases de ~7 s). Mide el volumen
+     de los últimos 0,6 s (`ffmpeg … -af "areverse,atrim=0:0.6,areverse,asetnsamples=2205,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level"`):
+     debe bajar a silencio (≲ −50 dB). Si viene cortado, **avísale a Felipe antes de volver a
+     gastar**: repetir la misma frase no sirvió (3 intentos). Lo que funcionó fue generar solo
+     la última frase y empalmarla con `ffmpeg` en la pausa anterior del audio que ya estaba.
+     El empalme se registra con el `hash` del texto completo de la escena. Las cotizaciones
+     vencen a las 2 horas: si vencieron, manda los mismos parámetros.
    - Si Higgsfield falla o no quedan créditos: **detente y avísale a Felipe.** **Nunca** uses
      Kokoro ni otra voz como respaldo: una voz distinta rompe la serie.
    - Si cambia el texto de una escena, su audio queda viejo: `voz-pendiente` la vuelve a listar.
