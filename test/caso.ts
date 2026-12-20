@@ -15,6 +15,7 @@ import { borradorASpec, parseBorrador } from "../src/calendario/draft.ts";
 import { Clip, Cta } from "../src/templates/index.ts";
 import { aprobarTemporada, estadoTemporada, hashTemporada, motivosTemporada } from "../src/caso/temporada.ts";
 import { escribirOrigen, problemasOrigenEpisodio } from "../src/caso/origen.ts";
+import { COLA_UMBRAL_DB, colaCortada, filtroEmpalme, pausasDe, revisarCola } from "../src/caso/cola-voz.ts";
 import { hashNarracion, puertaEpisodio, registrarVoz, rutaVoz, vozPendiente } from "../src/caso/episodio.ts";
 
 const FIX = join(dirname(fileURLToPath(import.meta.url)), "fixtures/caso/projects");
@@ -1330,6 +1331,49 @@ check("origen del episodio: /publicar solo acepta el reel que salió de la tempo
     // Lo que no es un episodio no se mira.
     vacio(problemasOrigenEpisodio(join(raiz, "no-existe", "reel.mp4")));
   } finally { rmSync(raiz, { recursive: true, force: true }); }
+});
+
+check("colaCortada: un audio que termina con voz está cortado; uno que baja a silencio no", () => {
+  // Medidas reales del piloto (dB de las últimas ventanas de 50 ms).
+  if (!colaCortada([-24.8, -26.9, -25.1])) throw new Error("final a −25 dB debía contar como cortado");
+  if (!colaCortada([-31.9, -33.2, -34.9])) throw new Error("final a −35 dB (la «s» cortada) debía contar como cortado");
+  if (colaCortada([-44.7, -64.4, -63.3])) throw new Error("final a −63 dB es limpio");
+  if (colaCortada([-30, -Infinity])) throw new Error("silencio digital es limpio");
+  if (colaCortada([])) throw new Error("sin medidas no hay corte que avisar");
+  if (colaCortada([COLA_UMBRAL_DB])) throw new Error("justo en el umbral no cuenta");
+});
+
+check("revisarCola: el motivo da el nivel y el camino (pausas + empalmar o --aceptar-cola), sin gastar", () => {
+  const m = revisarCola("x.mp3", () => [-40, -26.4]);
+  if (!m || !m.includes("-26 dB") || !m.includes("empalmar") || !m.includes("--aceptar-cola") || !m.includes("Felipe")) throw new Error(String(m));
+  if (revisarCola("x.mp3", () => [-40, -70]) !== null) throw new Error("un final limpio no da motivo");
+});
+
+check("pausasDe: lee silencedetect en pares inicio–fin", () => {
+  const err = "[silencedetect] silence_start: 2.769705\n[silencedetect] silence_end: 2.994943 | silence_duration: 0.22\n[silencedetect] silence_start: 4.744308\n[silencedetect] silence_end: 4.92 | x\n[silencedetect] silence_start: 7.1";
+  const p = pausasDe(err);
+  if (p.length !== 2 || Math.abs(p[1]!.desde - 4.744308) > 1e-6 || p[1]!.hasta !== 4.92) throw new Error(JSON.stringify(p));
+});
+
+check("filtroEmpalme: A hasta el corte con salida suave, pausa, B con entrada suave y silencio al final", () => {
+  const f = filtroEmpalme(4.83);
+  for (const x of ["atrim=0:4.83", "afade=t=out:st=4.78:d=0.05", "afade=t=in:d=0.02", "aevalsrc=0:d=0.12", "concat=n=3:v=0:a=1", "apad=pad_dur=0.25"]) {
+    if (!f.includes(x)) throw new Error(`falta ${x}: ${f}`);
+  }
+  let lanzo = false;
+  try { filtroEmpalme(0); } catch { lanzo = true; }
+  if (!lanzo) throw new Error("un corte en 0 no sirve");
+});
+
+check("motivosTemporada: un titular de Clip de más de 7 palabras no pasa", () => {
+  const d = temporadaTemporal();
+  try {
+    const ep = leerJson(d, "episodios/ep-02.json");
+    const i = ep.slides.findIndex((x: any) => x.template === "Clip");
+    ep.slides[i].props.title = "Te enseño a crear tu app de finanzas con IA";
+    escribirJson(d, "episodios/ep-02.json", ep);
+    if (!motivosDe(d).some((m) => m.includes("ep-02.json") && m.includes("10 palabras"))) throw new Error(motivosDe(d).join(" | "));
+  } finally { rmSync(d, { recursive: true, force: true }); }
 });
 
 await done();

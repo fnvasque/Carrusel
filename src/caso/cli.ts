@@ -18,6 +18,7 @@ import { numerosCaso } from "./numeros.ts";
 import { lineaCarpetas, listarSesiones, type SesionResumen } from "./sesiones.ts";
 import { aprobarTemporada, estadoTemporada, motivosTemporada } from "./temporada.ts";
 import { trozarSesion } from "./trozos.ts";
+import { empalmar, pausas, revisarCola } from "./cola-voz.ts";
 
 const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta absoluta)
 
@@ -32,7 +33,10 @@ const USO = `Uso: npm run caso -- <subcomando> <proyecto> …  (proyecto = ruta 
   aprobar-temporada <proyecto>                           revisa y aprueba caso/temporada.json
   generar  <proyecto> [--solo-pdf]                       genera caso.pdf, carrusel y reel
   voz-pendiente <proyecto> <n>                           JSON con las escenas del episodio n sin audio al día (con su hash)
-  voz      <proyecto> <n> <escena> <hash> <mp3>          registra el audio de una escena en caso/voz/ (hash de voz-pendiente)
+  voz      <proyecto> <n> <escena> <hash> <mp3> [--aceptar-cola]  registra el audio de una escena en caso/voz/ (hash de voz-pendiente);
+                                                         rechaza un audio que termina cortado salvo --aceptar-cola
+  pausas   <mp3>                                         pausas entre frases (dónde cortar para empalmar)
+  empalmar <a.mp3> <corte_s> <b.mp3> <salida.mp3>        une A hasta corte_s con B (para reparar un final cortado)
   generar-episodio <proyecto> <n>                        genera caso/salida/ep-NN/reel.mp4 con la voz de caso/voz/
 
 --sesiones-de: carpeta cuyas conversaciones se leen, si no es el mismo proyecto
@@ -50,24 +54,26 @@ function rutaAbsoluta(p: string | undefined, que: string): string {
 }
 
 /** Separa banderas (`--x valor`, `--solo-pdf`, `--con-sonido`, `--ancho`) de los argumentos posicionales. */
-function leerArgs(argv: string[]): { pos: string[]; sesionesDe?: string; soloPdf: boolean; conSonido: boolean; ancho: boolean } {
+function leerArgs(argv: string[]): { pos: string[]; sesionesDe?: string; soloPdf: boolean; conSonido: boolean; ancho: boolean; aceptarCola: boolean } {
   const pos: string[] = [];
   let sesionesDe: string | undefined;
   let soloPdf = false;
   let conSonido = false;
   let ancho = false;
+  let aceptarCola = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === "--solo-pdf") soloPdf = true;
     else if (a === "--con-sonido") conSonido = true;
     else if (a === "--ancho") ancho = true;
+    else if (a === "--aceptar-cola") aceptarCola = true;
     else if (a === "--sesiones-de") {
       sesionesDe = argv[++i];
       if (!sesionesDe) throw new ErrorUso("--sesiones-de necesita una carpeta.");
     } else if (a.startsWith("--")) throw new ErrorUso(`Opción desconocida: ${a}`);
     else pos.push(a);
   }
-  return { pos, sesionesDe, soloPdf, conSonido, ancho };
+  return { pos, sesionesDe, soloPdf, conSonido, ancho, aceptarCola };
 }
 
 /** Entero positivo de un argumento posicional; ErrorUso si falta o no lo es. */
@@ -110,7 +116,7 @@ async function main(argv: string[]): Promise<void> {
     console.log(USO);
     return;
   }
-  const { pos, sesionesDe, soloPdf, conSonido, ancho } = leerArgs(resto);
+  const { pos, sesionesDe, soloPdf, conSonido, ancho, aceptarCola } = leerArgs(resto);
 
   if (sub === "tapar") {
     const archivo = rutaAbsoluta(pos[0], "el archivo a tapar");
@@ -121,6 +127,26 @@ async function main(argv: string[]): Promise<void> {
     writeFileSync(archivo, r.texto);
     // Solo tipo y cantidad: ni pistas ni valores, que quedarían en la conversación.
     console.log(`Tapado en ${archivo}: ${resumenTapados(r.tapados)}`);
+    return;
+  }
+
+  if (sub === "pausas") {
+    const audio = rutaAbsoluta(pos[0], "el audio");
+    const p = pausas(audio);
+    console.log(p.length ? p.map((x) => `${x.desde.toFixed(2)}–${x.hasta.toFixed(2)} s (corta en ${((x.desde + x.hasta) / 2).toFixed(2)})`).join("\n") : "Sin pausas de 0,12 s o más.");
+    return;
+  }
+  if (sub === "empalmar") {
+    const a = rutaAbsoluta(pos[0], "el audio A");
+    const corte = Number(pos[1]);
+    const b = rutaAbsoluta(pos[2], "el audio B");
+    const salida = rutaAbsoluta(pos[3], "el archivo de salida");
+    if (!Number.isFinite(corte)) throw new ErrorUso(`El corte debe ser un número de segundos (recibí «${pos[1]}»).`);
+    // Solo aviso: en el piloto la frase corta terminaba en −36 dB y sonaba bien tras el empalme.
+    const colaB = revisarCola(b);
+    if (colaB) console.warn(`Ojo, la parte B no termina en silencio: ${colaB}`);
+    empalmar(a, corte, b, salida);
+    console.log(`Empalme listo: ${salida}. Escúchalo (o pídele a Felipe que lo escuche) antes de registrarlo con voz.`);
     return;
   }
 
@@ -229,6 +255,10 @@ async function main(argv: string[]): Promise<void> {
       if (!/^[0-9a-f]{12}$/i.test(hash)) throw new ErrorUso(`El hash debe ser el de voz-pendiente: 12 caracteres hexadecimales (recibí «${hash}»).`);
       const mp3 = resolve(proyecto, pos[4]);
       const dir = carpetaCaso(proyecto);
+      if (!aceptarCola) {
+        const cola = revisarCola(mp3);
+        if (cola) throw new Error(`No registro el audio de la escena ${escena}: ${cola}`);
+      }
       registrarVoz(dir, n, escena, hash, mp3);
       const quedan = vozPendiente(dir, n).length;
       console.log(`Audio del episodio ${n}, escena ${escena} registrado. Faltan ${quedan} audios de este episodio.`);

@@ -220,7 +220,10 @@ export async function generarEpisodio(dirCaso: string, n: number): Promise<{ ree
   // Una sola lectura del guion: los audios se vuelven a comprobar contra exactamente este texto.
   const texto = readFileSync(archivoEpisodio(dirCaso, n), "utf8");
   if (pendientesDe(dirCaso, n, texto).length) throw new Error(`El guion del episodio ${n} cambió mientras se generaba: corre voz-pendiente.`);
-  const { borrador, imagenes } = leerBorrador(dirCaso, JSON.parse(texto.replace(/^﻿/, "")));
+  const leido = leerBorrador(dirCaso, JSON.parse(texto.replace(/^﻿/, "")));
+  // Ritmo rápido por defecto en los episodios (piloto 2026-12-19); un guion puede pedir otro.
+  const borrador = { ...leido.borrador, pace: leido.borrador.pace ?? ("rapido" as const) };
+  const imagenes = leido.imagenes;
   const vocesArchivo = narracionesDe(dirCaso, texto).map((t, i) => {
     if (t === undefined) return undefined;
     const ruta = vozDentro(dirCaso, rutaVoz(n, i + 1));
