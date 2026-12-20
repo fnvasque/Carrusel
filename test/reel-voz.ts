@@ -7,7 +7,7 @@ import { tiemposDeLectura } from "../src/calendario/qa.ts";
 import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ, NIVEL_VOZ, PULIDO_VOZ } from "../src/reel/capture.ts";
 import { inicioVoces, VOZ_ENTRADA } from "../src/reel/renderReel.ts";
 import { narrarDesdeArchivos, parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
-import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
+import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
 import { Hook, Screen, Cta } from "../src/templates/index.ts";
 import { applyBrandStyle } from "../src/render/background.ts";
 import { REEL_SAFE_BOTTOM, SUBTITULO_RESERVA, contentHeight, subtituloReserve } from "../src/templates/layout.ts";
@@ -252,6 +252,9 @@ check("subtitulo: con base «abajo» la píldora baja a SUBTITULO_BOTTOM_ABAJO (
   assert.ok(SUBTITULO_BOTTOM_ABAJO < SUBTITULO_BOTTOM);
   assert.ok(subtitulo("Hola a todos", undefined, undefined, Infinity, SUBTITULO_BOTTOM_ABAJO).includes(`bottom:${SUBTITULO_BOTTOM_ABAJO}px`));
   assert.ok(subtitulo("Hola a todos").includes(`bottom:${SUBTITULO_BOTTOM}px`), "por defecto, la de siempre");
+  assert.ok(SUBTITULO_SIZE_ABAJO < SUBTITULO_SIZE, "abajo, letra más chica");
+  const abajo = subtitulo("Hola a todos", undefined, undefined, Infinity, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO);
+  assert.ok(abajo.includes(`font-size:${SUBTITULO_SIZE_ABAJO}px`) && abajo.includes(`height:${Math.round(SUBTITULO_SIZE_ABAJO * 1.2 * 2)}px`));
 });
 
 await done();

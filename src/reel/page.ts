@@ -39,7 +39,9 @@ export const SUBTITULO_ZONA_ALTO = SUBTITULO_BOTTOM + SUBTITULO_PILDORA_ALTO + 6
  */
 export const SUBTITULO_BOTTOM_ABAJO = 200;
 /** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
-export const SUBTITULO_ZONA_ALTO_ABAJO = SUBTITULO_BOTTOM_ABAJO + SUBTITULO_PILDORA_ALTO + 60;
+/** Tamaño (px) del subtítulo abajo: más chico, para que tape menos la pantalla del proyecto. */
+export const SUBTITULO_SIZE_ABAJO = 44;
+export const SUBTITULO_ZONA_ALTO_ABAJO = SUBTITULO_BOTTOM_ABAJO + Math.round(SUBTITULO_SIZE_ABAJO * 1.2 * 2) + 2 * SUBTITULO_PILDORA_PAD + 60;
 export const SUBTITULO_MAX_PALABRAS = 10;
 export const SUBTITULO_MAX_CHARS = 48;
 
@@ -154,13 +156,13 @@ export interface VozEscena {
  * en segundos del reel; el runtime los enciende y apaga). Sin tiempos de voz
  * (sin narración sintetizada), muestra el texto entero mientras dura la escena.
  */
-export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena, tope = Infinity, base = SUBTITULO_BOTTOM): string {
+export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena, tope = Infinity, base = SUBTITULO_BOTTOM, size = SUBTITULO_SIZE): string {
   if (typeof narracion !== "string" || !narracion.trim()) return "";
   const bottom = base + sourceReserve(typeof source === "string" ? source : undefined);
   const estilo =
     `position:absolute;left:0;right:0;margin:0 auto;width:fit-content;max-width:960px;box-sizing:border-box;padding:${SUBTITULO_PILDORA_PAD}px 32px;border-radius:44px;` +
     `background:rgba(17,17,17,0.88);` +
-    `font-family:${theme.fonts.body},system-ui,sans-serif;font-weight:600;font-size:${SUBTITULO_SIZE}px;line-height:1.2;color:#FFFFFF;` +
+    `font-family:${theme.fonts.body},system-ui,sans-serif;font-weight:600;font-size:${size}px;line-height:1.2;color:#FFFFFF;` +
     `text-align:center;text-wrap:balance;letter-spacing:-0.005em;`;
   const trozos = voz ? tiemposTrozos(trozosSubtitulo(narracion), voz.start, voz.segundos, tope) : [{ texto: narracion.replace(/\s+/g, " ").trim(), at: NaN, hasta: NaN }];
   // Los trozos van apilados en el mismo sitio (abajo, anclados al borde inferior): solo uno se ve a la vez.
@@ -170,7 +172,7 @@ export function subtitulo(narracion: unknown, source?: unknown, voz?: VozEscena,
       return `<span data-sub-trozo=""${tiempos} style="${estilo}bottom:0;">${escapeHtml(t.texto)}</span>`;
     })
     .join("");
-  return `<div data-subtitulo="" style="position:absolute;left:0;right:0;bottom:${bottom}px;height:${Math.round(SUBTITULO_SIZE * 1.2 * 2)}px;pointer-events:none;">${spans}</div>`;
+  return `<div data-subtitulo="" style="position:absolute;left:0;right:0;bottom:${bottom}px;height:${Math.round(size * 1.2 * 2)}px;pointer-events:none;">${spans}</div>`;
 }
 
 /** Lee un archivo de gsap/dist como texto para inyectarlo inline (render offline). */
@@ -192,7 +194,7 @@ export async function buildReelPage(spec: CarouselSpec, timing: ReelTiming, opts
       const props = { ...spec.defaults, ...slide.props, format: "reel" as const };
       const markup = renderToStaticMarkup(createElement(slide.template, props));
       // Subtítulo quemado solo con `subtitulos: true` (por defecto apagado: la voz va igual, sin texto abajo).
-      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i], timing.total, opts.subtitulosAbajo ? SUBTITULO_BOTTOM_ABAJO : SUBTITULO_BOTTOM) : "";
+      const sub = props.subtitulos === true ? subtitulo(props.narracion, props.source, opts.voces?.[i], timing.total, ...(opts.subtitulosAbajo ? [SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO] : [])) : "";
       return `<div data-scene="${i}" data-plantilla="${slide.template.name}" style="position:absolute;left:0;top:0;width:${width}px;height:${height}px;overflow:hidden;">${markup}${sub}</div>`;
     })
     .join("");
