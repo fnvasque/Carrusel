@@ -38,9 +38,9 @@ export const SUBTITULO_ZONA_ALTO = SUBTITULO_BOTTOM + SUBTITULO_PILDORA_ALTO + 6
  * por defecto del calendario.
  */
 export const SUBTITULO_BOTTOM_ABAJO = 200;
-/** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
 /** Tamaño (px) del subtítulo abajo: más chico, para que tape menos la pantalla del proyecto. */
 export const SUBTITULO_SIZE_ABAJO = 44;
+/** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
 export const SUBTITULO_ZONA_ALTO_ABAJO = SUBTITULO_BOTTOM_ABAJO + Math.round(SUBTITULO_SIZE_ABAJO * 1.2 * 2) + 2 * SUBTITULO_PILDORA_PAD + 60;
 export const SUBTITULO_MAX_PALABRAS = 10;
 export const SUBTITULO_MAX_CHARS = 48;

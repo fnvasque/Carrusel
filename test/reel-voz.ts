@@ -234,15 +234,18 @@ check("narrarDesdeArchivos lanza si falta el audio de una escena narrada", () =>
   assert.throws(() => narrarDesdeArchivos([undefined, "texto"], [undefined, undefined], () => 1), /falta el audio de la escena 2/);
 });
 
-check("ffmpegArgs: cada voz entra y sale con fundido corto, y la mezcla con voz queda a −14 LUFS", () => {
+check("ffmpegArgs: cada voz entra y sale con fundido corto; la mezcla de solo voces queda a −14 LUFS", () => {
   const t = reelTiming([4, 5], 0.3, "gancho");
   const fc = (a: string[]) => a[a.indexOf("-filter_complex") + 1];
-  const mezcla = fc(ffmpegArgs(t, "out.mp4", "m.mp3", [{ path: "v0.wav", start: 0.2 }, { path: "v1.wav", start: 4 }]));
+  const mezcla = fc(ffmpegArgs(t, "out.mp4", undefined, [{ path: "v0.wav", start: 0.2 }, { path: "v1.wav", start: 4 }]));
   assert.equal(mezcla.split(PULIDO_VOZ).length - 1, 2, "una vez por voz");
   assert.ok(mezcla.includes(`${PULIDO_VOZ},volume=${GANANCIA_VOZ},adelay=200:all=1[v0]`), "el pulido va antes de colocar la voz");
   assert.ok(/afade=t=in:d=0\.015/.test(PULIDO_VOZ) && /areverse,afade=t=in:d=0\.08,areverse/.test(PULIDO_VOZ), "15 ms de entrada, 80 ms de salida");
   assert.ok(mezcla.includes(`normalize=0,${NIVEL_VOZ},apad`), "nivel tras la mezcla");
   assert.ok(NIVEL_VOZ.includes("I=-14") && NIVEL_VOZ.includes("aresample=48000"));
+  // Con música no hay loudnorm (subiría la música en las pausas), pero las voces sí se pulen.
+  const conMusica = fc(ffmpegArgs(t, "out.mp4", "m.mp3", [{ path: "v0.wav", start: 0.2 }]));
+  assert.ok(!conMusica.includes("loudnorm") && conMusica.includes(PULIDO_VOZ));
   // Sin voces, la música sigue tal cual: ni pulido ni loudnorm.
   const solo = ffmpegArgs(t, "out.mp4", "m.mp3").join(" ");
   assert.ok(!solo.includes("loudnorm") && !solo.includes("areverse"));

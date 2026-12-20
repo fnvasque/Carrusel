@@ -117,6 +117,13 @@ check("filtroClips: con la zona «abajo» la franja oscura solo cubre el subtít
   assert.ok(!f.includes(`gt(Y,${1920 - SUBTITULO_ZONA_ALTO}),`));
 });
 
+check("Clip: el titular compacto (episodios) es más chico que el del calendario, que sigue igual", () => {
+  const t = "Construí un bot que responde correos";
+  const px = (compacto?: boolean) => Number(/<h1[^>]*font-size:(\d+)px/.exec(renderToStaticMarkup(createElement(Clip, { title: t, archivo: "a.mp4", format: "reel", compacto })))![1]);
+  assert.ok(px(true) <= 100, "compacto: hasta 100 px");
+  assert.ok(px() > px(true), "el calendario conserva su tamaño");
+});
+
 check("Hook con hookVideo en el reel va oscuro (el video se mezcla debajo en lighten); sin hookVideo o en carrusel, papel", () => {
   const b: any = {
     name: "t", serie: "por-donde-partir",

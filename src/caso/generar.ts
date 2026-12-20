@@ -11,7 +11,7 @@ import { scoreDraft } from "../remix/registry.ts";
 import { renderCarousel } from "../render/renderCarousel.ts";
 import { renderReelResult } from "../reel/renderReel.ts";
 import { THRESHOLD } from "../score/virality.ts";
-import { Cta } from "../templates/index.ts";
+import { Clip, Cta } from "../templates/index.ts";
 import type { CarouselSpec } from "../templates/types.ts";
 
 /** Todos los textos de un valor JSON, a cualquier profundidad. */
@@ -389,7 +389,11 @@ export async function renderReelCaso(
   avisos.push(avisoPuntaje("del reel", scoreDraft(b, { format: "reel" })));
   const base = reponerImagenes(borradorASpec(b, { format: "reel" }), imagenes);
   const conNombre = opts.nombre ? { ...base, name: opts.nombre } : base;
-  const specReel = opts.sinCta ? quitarCtaAgregado(b, conNombre) : conNombre;
+  const sinCtaSpec = opts.sinCta ? quitarCtaAgregado(b, conNombre) : conNombre;
+  // Episodios (subtítulos abajo): los titulares de Clip van compactos para no tapar la pantalla.
+  const specReel = opts.subtitulosAbajo
+    ? { ...sinCtaSpec, slides: sinCtaSpec.slides.map((s) => (s.template === Clip ? { ...s, props: { ...s.props, compacto: true } } : s)) }
+    : sinCtaSpec;
   // La música se vuelve a resolver aquí: debe seguir dentro de clips/. Con "clips", el sonido se arma después.
   const sonidoDeClips = b.audio === AUDIO_CLIPS;
   if (sonidoDeClips && opts.vocesArchivo) throw new Error(`audio "${AUDIO_CLIPS}" reemplaza el sonido del reel y taparía la voz.`);

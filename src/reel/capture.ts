@@ -88,8 +88,9 @@ export const GANANCIA_VOZ = 1.6;
  */
 export const PULIDO_VOZ = "afade=t=in:d=0.015,areverse,afade=t=in:d=0.08,areverse";
 /**
- * Nivel de la mezcla con voz: −14 LUFS (lo que usa Instagram), pico −1,5 dBTP.
+ * Nivel de la mezcla de solo voces: −14 LUFS (lo que usa Instagram), pico −1,5 dBTP.
  * Iguala las escenas grabadas a distinto volumen; vuelve a 48 kHz tras loudnorm.
+ * Con música no se aplica: loudnorm dinámico subiría la música en cada pausa de la voz.
  */
 export const NIVEL_VOZ = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000";
 
@@ -134,7 +135,7 @@ export function ffmpegArgs(timing: ReelTiming, outPath: string, audio?: string, 
     // amix sin normalizar (cada pista conserva su volumen); la duración la fija
     // la música recortada si la hay, si no la voz más larga; luego se recorta
     // al video y, si la voz termina antes, apad rellena con silencio.
-    filtros.push(`${entradas.join("")}amix=inputs=${entradas.length}:duration=longest:dropout_transition=0:normalize=0,${NIVEL_VOZ},apad,atrim=0:${dur.toFixed(3)}[aud]`);
+    filtros.push(`${entradas.join("")}amix=inputs=${entradas.length}:duration=longest:dropout_transition=0:normalize=0,${audio ? "" : `${NIVEL_VOZ},`}apad,atrim=0:${dur.toFixed(3)}[aud]`);
     args.push("-filter_complex", filtros.join(";"));
     args.push("-map", "0:v", "-map", "[aud]", "-c:a", "aac", "-b:a", "160k");
   }
