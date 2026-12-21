@@ -7,7 +7,7 @@ import { tiemposDeLectura } from "../src/calendario/qa.ts";
 import { ffmpegArgs, GANANCIA_VOZ, MUSICA_BAJO_VOZ, NIVEL_VOZ, PULIDO_VOZ } from "../src/reel/capture.ts";
 import { inicioVoces, VOZ_ENTRADA } from "../src/reel/renderReel.ts";
 import { narrarDesdeArchivos, parseVoz, segundosEstimados, VOCES, VOZ_DEFECTO } from "../src/reel/voz.ts";
-import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
+import { buildReelPage, subtitulo, SUBTITULO_BOTTOM, SUBTITULO_BOTTOM_ABAJO, SUBTITULO_SIZE_ABAJO, SUBTITULO_COLA, SUBTITULO_MAX_CHARS, SUBTITULO_MAX_PALABRAS, SUBTITULO_SIZE, partirParejo, tiemposTrozos, trozosSubtitulo } from "../src/reel/page.ts";
 import { Hook, Screen, Cta } from "../src/templates/index.ts";
 import { applyBrandStyle } from "../src/render/background.ts";
 import { REEL_SAFE_BOTTOM, SUBTITULO_RESERVA, contentHeight, subtituloReserve } from "../src/templates/layout.ts";
@@ -120,6 +120,16 @@ check("trozosSubtitulo: una frase por trozo (como en el cine); las largas se par
   const largo = trozosSubtitulo("uno dos tres cuatro cinco seis siete ocho nueve diez once doce");
   assert.ok(largo.length >= 2 && largo.every((x) => x.split(" ").length <= SUBTITULO_MAX_PALABRAS));
   assert.equal(largo.join(" "), "uno dos tres cuatro cinco seis siete ocho nueve diez once doce", "no pierde palabras");
+});
+
+check("trozosSubtitulo: una frase larga se parte pareja, sin una palabra suelta al final", () => {
+  assert.deepEqual(trozosSubtitulo("Mi primera app de finanzas aceptaba datos de cualquiera."), ["Mi primera app de finanzas", "aceptaba datos de cualquiera."]);
+  assert.deepEqual(trozosSubtitulo("Según mi app, yo gastaba en café casi seis veces más de lo real."), ["Según mi app,", "yo gastaba en café casi", "seis veces más de lo real."]);
+  const p = partirParejo("uno dos tres cuatro cinco seis siete ocho nueve diez once".split(" "));
+  assert.equal(p.length, 2, "el mínimo de trozos");
+  assert.ok(p.every((x) => x.split(" ").length >= 5), "parejos, no 10 + 1");
+  assert.deepEqual(partirParejo(["palabraLarguisimaQueNoCabeEnUnSubtituloDeNingunaFormaPosible", "fin"]), ["palabraLarguisimaQueNoCabeEnUnSubtituloDeNingunaFormaPosible", "fin"]);
+  assert.deepEqual(partirParejo([]), []);
 });
 
 check("tiemposTrozos: continuos, proporcionales al texto, desde el inicio de la voz hasta su fin + cola", () => {
