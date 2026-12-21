@@ -40,6 +40,8 @@ const PARTIR = /\bPARTIR\b/;
 
 /** Palabras de narración de un episodio (sumando todas sus escenas): 20 a 30 s de voz. */
 export const PALABRAS_EPISODIO = [50, 90] as const;
+/** Titular de un Clip en un episodio: corto, para que quepa en 2 líneas sobre la pantalla (piloto 2026-12-19). */
+export const TITULO_CLIP_MAX_PALABRAS = 7;
 
 /** Fechas y días de la semana: el video nunca los lleva (la fecha va solo en el caption). */
 const FECHA = /\b(lunes|martes|miércoles|miercoles|jueves|viernes|sábado|sabado|domingo)\b|\b\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b|\b\d{4}-\d{2}-\d{2}\b/i;
@@ -175,6 +177,13 @@ export function motivosTemporada(dirCaso: string, texto: string): string[] {
       if (plantillas.includes("Cta")) motivos.push(`${e.borrador}: un episodio no cierra con Cta: termina en loop hacia la primera escena`);
       if (plantillas[plantillas.length - 1] !== "Clip") motivos.push(`${e.borrador}: la última escena debe ser un Clip para que el final haga loop con el inicio.`);
     }
+    // Titulares de Clip cortos: en el piloto un titular de 9 palabras tapaba el celular.
+    (Array.isArray(crudas) ? crudas : []).forEach((s, i) => {
+      const x = s as { template?: unknown; props?: { title?: unknown } } | null;
+      const titulo = x?.template === "Clip" && typeof x.props?.title === "string" ? x.props.title : "";
+      const n = titulo.split(/\s+/).filter(Boolean).length;
+      if (n > TITULO_CLIP_MAX_PALABRAS) motivos.push(`${e.borrador}: el titular de la escena ${i + 1} tiene ${n} palabras; sobre el video van hasta ${TITULO_CLIP_MAX_PALABRAS} (que no tape la pantalla).`);
+    });
   }
   return motivos;
 }

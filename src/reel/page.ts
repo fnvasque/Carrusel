@@ -32,12 +32,12 @@ export const SUBTITULO_PILDORA_ALTO = Math.round(SUBTITULO_SIZE * 1.2 * 2) + 2 *
  */
 export const SUBTITULO_ZONA_ALTO = SUBTITULO_BOTTOM + SUBTITULO_PILDORA_ALTO + 60;
 /**
- * Subtítulo «abajo» (episodios de una temporada): la píldora baja casi al borde
- * para no tapar la pantalla del proyecto. Queda dentro de la zona de la interfaz
- * de Instagram (el pie del caption puede montarse encima); por eso no es el valor
- * por defecto del calendario.
+ * Subtítulo «abajo» (episodios de una temporada): la píldora va justo sobre la zona
+ * que tapa la interfaz de Instagram (REEL_SAFE_BOTTOM), más abajo que el valor por
+ * defecto para tapar menos la pantalla del proyecto. Antes iba a 200 px y quedaba
+ * bajo el usuario y el caption de Instagram (revisión de la temporada, 2026-12-20).
  */
-export const SUBTITULO_BOTTOM_ABAJO = 200;
+export const SUBTITULO_BOTTOM_ABAJO = REEL_SAFE_BOTTOM;
 /** Tamaño (px) del subtítulo abajo: más chico, para que tape menos la pantalla del proyecto. */
 export const SUBTITULO_SIZE_ABAJO = 44;
 /** Zona oscurecida del video con el subtítulo abajo (ver `SUBTITULO_ZONA_ALTO`). */
@@ -77,17 +77,7 @@ export function trozosSubtitulo(texto: string): string[] {
     for (const parte of partes) {
       if (!cabe(parte)) {
         cierraGrupo();
-        const palabras = parte.split(" ");
-        let actual: string[] = [];
-        for (const w of palabras) {
-          const largo = actual.join(" ").length + (actual.length ? 1 : 0) + w.length;
-          if (actual.length && (actual.length >= SUBTITULO_MAX_PALABRAS || largo > SUBTITULO_MAX_CHARS)) {
-            out.push(actual.join(" "));
-            actual = [];
-          }
-          actual.push(w);
-        }
-        if (actual.length) out.push(actual.join(" "));
+        out.push(...partirParejo(parte.split(" ")));
         continue;
       }
       const junto = grupo ? `${grupo} ${parte}` : parte;
@@ -106,6 +96,44 @@ export function trozosSubtitulo(texto: string): string[] {
     if (uno && cabe) out.splice(i - 1, 2, `${out[i - 1]} ${out[i]}`);
   }
   return out;
+}
+
+/**
+ * Parte `palabras` en el mínimo de trozos que caben (≤ SUBTITULO_MAX_PALABRAS y
+ * ≤ SUBTITULO_MAX_CHARS) y, con ese número, en los más parejos: así no queda una
+ * palabra suelta en el último trozo («…aceptaba datos de» / «cualquiera.»).
+ * Una palabra más larga que el tope va sola.
+ */
+export function partirParejo(palabras: string[]): string[] {
+  const n = palabras.length;
+  if (!n) return [];
+  const largo = (i: number, j: number) => palabras.slice(i, j).join(" ").length;
+  const valido = (i: number, j: number) => j - i === 1 || (j - i <= SUBTITULO_MAX_PALABRAS && largo(i, j) <= SUBTITULO_MAX_CHARS);
+  // mejor[k][j]: con k trozos para las primeras j palabras, el trozo más largo (mínimo posible).
+  for (let k = 1; k <= n; k++) {
+    const mejor: number[][] = Array.from({ length: k + 1 }, () => Array(n + 1).fill(Infinity));
+    const corte: number[][] = Array.from({ length: k + 1 }, () => Array(n + 1).fill(-1));
+    mejor[0][0] = 0;
+    for (let t = 1; t <= k; t++)
+      for (let j = 1; j <= n; j++)
+        for (let i = t - 1; i < j; i++) {
+          if (mejor[t - 1][i] === Infinity || !valido(i, j)) continue;
+          const v = Math.max(mejor[t - 1][i], largo(i, j));
+          if (v < mejor[t][j]) {
+            mejor[t][j] = v;
+            corte[t][j] = i;
+          }
+        }
+    if (mejor[k][n] === Infinity) continue;
+    const trozos: string[] = [];
+    for (let t = k, j = n; t > 0; t--) {
+      const i = corte[t][j];
+      trozos.unshift(palabras.slice(i, j).join(" "));
+      j = i;
+    }
+    return trozos;
+  }
+  return palabras;
 }
 
 /** Ventana de un trozo en segundos del reel. */

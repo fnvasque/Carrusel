@@ -185,14 +185,14 @@ exclamaciones.
      que dio `voz-pendiente` para **ese mismo texto** (el que le pasaste a `generate_audio`). Si
      `voz` dice que el audio no es del texto actual, el guion cambió después de pedir la voz: ese
      audio no sirve; vuelve a correr `voz-pendiente`.
-   - **Antes de registrar, revisa que el audio termine en silencio**: los audios de
-     Higgsfield a veces vienen cortados al final (pasó con frases de ~7 s). Mide el volumen
-     de los últimos 0,6 s (`ffmpeg … -af "areverse,atrim=0:0.6,areverse,asetnsamples=2205,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level"`):
-     debe bajar a silencio (≲ −50 dB). Si viene cortado, **avísale a Felipe antes de volver a
-     gastar**: repetir la misma frase no sirvió (3 intentos). Lo que funcionó fue generar solo
-     la última frase y empalmarla con `ffmpeg` en la pausa anterior del audio que ya estaba.
-     El empalme se registra con el `hash` del texto completo de la escena. Las cotizaciones
-     vencen a las 2 horas: si vencieron, manda los mismos parámetros.
+   - **`voz` revisa solo que el audio termine en silencio** y rechaza el que llega cortado
+     (pasa con audios de Higgsfield de ~7 s). Si lo rechaza, **avísale a Felipe antes de volver
+     a gastar**: repetir la frase entera no sirvió en el piloto (3 intentos). Lo que funcionó:
+     generar solo la última frase, buscar la pausa anterior con `pausas <mp3>` y unir con
+     `empalmar <a.mp3> <corte_s> <b.mp3> <salida.mp3>`; el empalme se registra con el `hash` del
+     texto completo de la escena. Si Felipe escuchó el audio y está bien, `--aceptar-cola`.
+     Las cotizaciones de Higgsfield vencen a las 2 horas: si vencieron, manda los mismos
+     parámetros.
    - Si Higgsfield falla o no quedan créditos: **detente y avísale a Felipe.** **Nunca** uses
      Kokoro ni otra voz como respaldo: una voz distinta rompe la serie.
    - Si cambia el texto de una escena, su audio queda viejo: `voz-pendiente` la vuelve a listar.
@@ -205,7 +205,10 @@ exclamaciones.
    Felipe cada reel y sus avisos: **Felipe mira cada reel** antes de usarlo.
 
 5. **Material de pantalla.** Lo que se ve sale de la app corriendo **en local con datos
-   ficticios**, nunca con datos reales. En Finflow: `scripts/demo-video/seed-demo.mjs` contra
+   ficticios**, nunca con datos reales. Graba con `scripts/caso/telefono.mjs` (la app dentro de
+   un celular, bajo el titular del Clip; solo acepta `localhost`): cada proyecto tiene sus
+   tomas en `<proyecto>/caso/grabar.mjs` (fuera de git; Finflow tiene uno de ejemplo) y se
+   corre con `node caso/grabar.mjs <carpeta> [toma]`. Graba en el tema oscuro de la app. En Finflow: `scripts/demo-video/seed-demo.mjs` contra
    Supabase local. **Un clip nuevo por episodio**, grabado en local con datos ficticios: no
    recicles la misma demo en varios episodios. Graba la pantalla y recorta cada momento con
    `clip`. Revisa cada clip:
@@ -241,5 +244,7 @@ exclamaciones.
 | `generar <proyecto> [--solo-pdf]` | Genera `caso/caso.pdf`, el carrusel y el reel en `caso/salida/` |
 | `aprobar-temporada <proyecto>` | Revisa y aprueba `caso/temporada.json` y los guiones de `episodios/` (solo tras el «apruebo» o «aprobada» de Felipe) |
 | `voz-pendiente <proyecto> <n>` | JSON con las escenas del episodio `n` sin audio al día: `escena`, `texto`, `hash` y `archivo` (exige la temporada aprobada) |
-| `voz <proyecto> <n> <escena> <hash> <mp3>` | Registra el audio de una escena en `caso/voz/`; `hash` es el de `voz-pendiente` para el texto con que se generó el audio (exige la temporada aprobada) |
+| `voz <proyecto> <n> <escena> <hash> <mp3> [--aceptar-cola]` | Registra el audio de una escena en `caso/voz/`; `hash` es el de `voz-pendiente` para el texto con que se generó el audio (exige la temporada aprobada); rechaza un audio cortado al final salvo `--aceptar-cola` |
+| `pausas <mp3>` | Pausas entre frases del audio: dónde cortar para empalmar |
+| `empalmar <a.mp3> <corte_s> <b.mp3> <salida.mp3>` | Une A hasta `corte_s` con B (repara un final cortado sin regenerar todo) |
 | `generar-episodio <proyecto> <n>` | Genera `caso/salida/ep-NN/reel.mp4` con la voz de `caso/voz/` |
